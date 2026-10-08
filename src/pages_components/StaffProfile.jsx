@@ -19,8 +19,8 @@ import "../styles/AdminPages.css";
 
 // Fields this page lets the staff member change, mirroring SELF_EDITABLE on the
 // server. Kept as a list so the dirty check and the audit trail stay honest.
-const EDITABLE = ["name", "sex", "address", "phone", "designation", "department", "profile_pic"];
-const blankForm = () => ({ name: "", sex: "", address: "", phone: "", designation: "", department: "Academic", profile_pic: "" });
+const EDITABLE = ["name", "sex", "address", "phone", "designation", "department", "profile_pic", "date_of_appointment"];
+const blankForm = () => ({ name: "", sex: "", address: "", phone: "", designation: "", department: "Academic", profile_pic: "", date_of_appointment: "" });
 const formOf = (s) => {
   const f = blankForm();
   EDITABLE.forEach((k) => { if (s?.[k] != null) f[k] = String(s[k]); });
@@ -247,6 +247,11 @@ export default function StaffProfile() {
                     <option value="Academic">Academic</option>
                     <option value="Non-Academic">Non-Academic</option>
                   </select>
+                </div>
+                <div className="ap-field">
+                  <label className="ap-label">Date of Appointment</label>
+                  <input className="ap-input" type="date" value={form.date_of_appointment} onChange={(e) => setForm({ ...form, date_of_appointment: e.target.value })} />
+                  <span className="ap-hint">The day you began service at the school. Leave it blank if you don't know it and ask the administrator.</span>
                 </div>
                 <div className="ap-field">
                   <label className="ap-label">Phone Number</label>

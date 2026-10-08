@@ -8,8 +8,16 @@
 import { supabase } from "../supabaseClient.js";
 import { authorField } from "./ownership.js";
 
-const STAFF_COLS =
+// date_of_appointment lives in a column added by
+// springschool/src/api/spring_staff_date_of_appointment.sql. Older databases that
+// predate it must not fail the whole staff-scope lookup (every portal page
+// resolves through here), so a select that is rejected for an unknown column
+// is retried with the appointment date dropped.
+const STAFF_COLS_BASE =
   "id, name, staff_no, sex, designation, department, email, phone, address, class_assigned, subjects, profile_pic, status, auth_user_id";
+const STAFF_COLS =
+  "id, name, staff_no, sex, designation, department, email, phone, address, class_assigned, subjects, profile_pic, date_of_appointment, status, auth_user_id";
+const isMissingColumn = (err) => /date_of_appointment|does not exist|column .* does not/i.test(String(err?.message || ""));
 
 export async function fetchStaffScope(email, userId) {
   if (!email && !userId) return null;
@@ -17,22 +25,41 @@ export async function fetchStaffScope(email, userId) {
   // Profile page, and their scope must keep resolving either way.
   let staff = null;
   let error = null;
+  let cols = STAFF_COLS;
   if (userId) {
     ({ data: staff, error } = await supabase
       .from("spring_staff")
-      .select(STAFF_COLS)
+      .select(cols)
       .eq("auth_user_id", userId)
       .limit(1)
       .maybeSingle());
+    if (error && isMissingColumn(error)) {
+      cols = STAFF_COLS_BASE;
+      ({ data: staff, error } = await supabase
+        .from("spring_staff")
+        .select(cols)
+        .eq("auth_user_id", userId)
+        .limit(1)
+        .maybeSingle());
+    }
     if (error) throw error;
   }
   if (!staff && email) {
     ({ data: staff, error } = await supabase
       .from("spring_staff")
-      .select(STAFF_COLS)
+      .select(cols)
       .ilike("email", email)
       .limit(1)
       .maybeSingle());
+    if (error && isMissingColumn(error)) {
+      cols = STAFF_COLS_BASE;
+      ({ data: staff, error } = await supabase
+        .from("spring_staff")
+        .select(cols)
+        .ilike("email", email)
+        .limit(1)
+        .maybeSingle());
+    }
     if (error) throw error;
   }
   if (!staff) return null;

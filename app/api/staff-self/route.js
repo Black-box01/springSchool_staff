@@ -5,9 +5,14 @@ import { requireStaffCaller, serviceClient } from '@/src/utils/serverAuth.js';
 // spring_staff is dropped before the write, so this endpoint cannot be used to
 // alter a login email, a class/subject assignment, an account status, a staff
 // number or the auth linkage, whatever the request body claims to contain.
-const SELF_EDITABLE = ['name', 'sex', 'address', 'phone', 'designation', 'department', 'profile_pic'];
+const SELF_EDITABLE = ['name', 'sex', 'address', 'phone', 'designation', 'department', 'profile_pic', 'date_of_appointment'];
 const SEXES = ['', 'Male', 'Female'];
 const DEPARTMENTS = ['Academic', 'Non-Academic'];
+// Columns that are dates rather than free text on spring_staff. They come back
+// from an <input type="date"> as 'YYYY-MM-DD' (or '' when cleared) and are
+// stored in a DATE column, so they skip the text rule below and are cleared
+// to null instead of being written as an empty string, which Postgres rejects.
+const DATE_FIELDS = ['date_of_appointment'];
 
 // PATCH /api/staff-self — self-service changes to the signed-in staff member's
 // own account. Three actions, distinguished by the body:
@@ -71,15 +76,21 @@ export async function PATCH(request) {
       }
 
       // Keep only the permitted columns, and only text values (every editable
-      // column on spring_staff is text). Unknown keys are silently dropped.
+      // column on spring_staff is text apart from the DATE_FIELDS below). Unknown
+      // keys are silently dropped.
       const src = body.profile || {};
       const patch = {};
       for (const key of SELF_EDITABLE) {
         if (!(key in src)) continue;
+        if (DATE_FIELDS.includes(key)) continue; // validated as a date further down
         if (src[key] !== null && typeof src[key] !== 'string') {
           return NextResponse.json({ error: `"${key}" must be text` }, { status: 400 });
         }
         patch[key] = String(src[key] ?? '').trim();
+      }
+      for (const key of DATE_FIELDS) {
+        if (!(key in src)) continue;
+        patch[key] = String(src[key] ?? '').trim() || null;
       }
       // Only write what actually changed. Beyond a smaller UPDATE, this is what
       // keeps a strange legacy value from blocking the rest of the form: the
@@ -125,6 +136,14 @@ export async function PATCH(request) {
       }
       if (patch.address && patch.address.length > 300) {
         return NextResponse.json({ error: 'Address is too long (max 300 characters)' }, { status: 400 });
+      }
+      // Date of appointment: the calendar input sends YYYY-MM-DD, and a real
+      // calendar date must exist (2026-02-30 is refused, not just badly formed).
+      if ('date_of_appointment' in patch && patch.date_of_appointment) {
+        const d = patch.date_of_appointment;
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(d)) || d.slice(0, 10) !== d) {
+          return NextResponse.json({ error: 'Date of appointment must be a valid date (YYYY-MM-DD)' }, { status: 400 });
+        }
       }
       // A new photo must be a public URL (what the upload returns) or a plain
       // storage path — never markup, since this renders inside <img src>.
