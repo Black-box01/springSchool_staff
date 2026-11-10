@@ -11,6 +11,7 @@ const AssignmentsPage = makeAcademicsPage({
   title: "Assignments",
   icon: RiFileTextLine,
   blurb: "Give homework, assessments or projects with a due date. Students see them in their portal.",
+  multiClass: true,
   withTerm: true,
   withSession: true,
   withFile: "attachment_url",

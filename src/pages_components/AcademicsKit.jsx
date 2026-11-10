@@ -18,6 +18,7 @@ import {
   RiUploadCloud2Line,
   RiAttachmentLine,
   RiCloseLine,
+  RiCheckLine,
 } from "react-icons/ri";
 import "../styles/AdminPages.css";
 
@@ -170,8 +171,23 @@ export function makeAcademicsPage(config) {
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [scope]);
 
+    // Subjects the teacher may set an assignment for across ALL selected classes:
+    // the intersection of each class's subjects (any class the teacher is the
+    // form teacher of contributes the full catalogue).
+    const subjectsForClasses = (clsList) => {
+      if (!clsList || !clsList.length) return ALL_SUBJECTS;
+      if (scope.isGeneral) return ALL_SUBJECTS;
+      if (clsList.every((c) => scope.classTeacherClasses.some((x) => normCls(x) === normCls(c)))) return ALL_SUBJECTS;
+      let set = null;
+      for (const c of clsList) {
+        const s = new Set(subjectsFor(c));
+        set = set ? new Set([...set].filter((x) => s.has(x))) : s;
+      }
+      return set ? Array.from(set).sort() : ALL_SUBJECTS;
+    };
+
     const openNew = () => {
-      const initial = { class: classes[0] || "", created_by: scope?.staff?.email };
+      const initial = config.multiClass ? { classes: [], created_by: scope?.staff?.email } : { class: classes[0] || "", created_by: scope?.staff?.email };
       for (const c of columns) if (c.key === "academic_session" && scope?.session) initial[c.key] = scope.session;
       setForm(initial);
       setEditing(null);
@@ -200,6 +216,13 @@ export function makeAcademicsPage(config) {
     };
 
     const validate = () => {
+      if (config.multiClass) {
+        if (!form.classes || !form.classes.length) return "Select at least one class.";
+        if (columns.some((c) => c.key === "subject") && !form.subject) return "Select a subject.";
+        const ok = subjectsForClasses(form.classes).some((s) => normSub(s) === normSub(form.subject || ""));
+        if (!ok) return "That subject is not taught across all selected classes.";
+        return null;
+      }
       if (!form.class) return "Select a class.";
       if (columns.some((c) => c.key === "subject") && !form.subject) return "Select a subject.";
       for (const c of columns) {
@@ -222,9 +245,16 @@ export function makeAcademicsPage(config) {
         if (c.type === "number") v = v === "" ? null : Number(v);
         payload[c.key] = v;
       }
-      payload.class = classes.find((c) => normCls(c) === normCls(payload.class)) || payload.class; // canonical spelling
-      if (payload.subject) {
-        const opts = subjectsFor(payload.class);
+      // Canonical class list: multi-class publishes one row per selected class;
+      // single-class keeps the one chosen class (canonical spelling).
+      const classList = config.multiClass
+        ? [...new Set((form.classes || []).map((c) => classes.find((x) => normCls(x) === normCls(c)) || c))].filter(Boolean)
+        : payload.class ? [classes.find((c) => normCls(c) === normCls(payload.class)) || payload.class] : [];
+      if (config.multiClass && payload.subject) {
+        const opts = subjectsForClasses(form.classes || []);
+        payload.subject = opts.find((s) => normSub(s) === normSub(payload.subject)) || payload.subject;
+      } else if (payload.subject) {
+        const opts = subjectsFor(payload.class || classList[0]);
         payload.subject = opts.find((s) => normSub(s) === normSub(payload.subject)) || payload.subject;
       }
       // Attribute the record to the writer (spring_notes → uploaded_by,
@@ -236,11 +266,20 @@ export function makeAcademicsPage(config) {
       if (editing) {
         const owned = assertOwnership(scope, config.table, editing);
         if (!owned.ok) { toast.warn(owned.reason); setSaving(false); return; }
+        // Editing keeps the row's existing class; only non-class fields change.
+        delete payload.class;
       }
       payload[authorKey] = scope?.staff?.email || null;
-      const { data, error } = editing
-        ? await supabase.from(config.table).update(payload).eq("id", editing.id).select()
-        : await supabase.from(config.table).insert([payload]).select();
+      let data, error;
+      if (config.multiClass && !editing) {
+        // Publish the same assignment to every selected class at once.
+        const rows = classList.map((cls) => ({ ...payload, class: cls }));
+        ({ data, error } = await supabase.from(config.table).insert(rows).select());
+      } else {
+        ({ data, error } = editing
+          ? await supabase.from(config.table).update(payload).eq("id", editing.id).select()
+          : await supabase.from(config.table).insert([payload]).select());
+      }
       setSaving(false);
       if (error) { toast.error(error.message); return; }
       logAction(supabase, {
@@ -351,12 +390,53 @@ export function makeAcademicsPage(config) {
                   {c.type === "textarea" ? (
                     <textarea className="ap-input" rows={c.rows || 4} value={form[c.key] || ""} placeholder={c.placeholder} onChange={(e) => setField(c.key, e.target.value)} />
                   ) : c.type === "select" ? (
-                    <select className="ap-input" value={form[c.key] || ""} onChange={(e) => setField(c.key, e.target.value)}>
-                      <option value="">Select…</option>
-                      {(c.key === "class" ? classes : c.key === "subject" ? subjectsFor(form.class) : c.options || []).map((o) => (
-                        <option key={o} value={o}>{o}</option>
-                      ))}
-                    </select>
+                    c.key === "class" && config.multiClass ? (
+                      <div className={c.full ? "col-12" : "col-md-6"} key={c.key}>
+                        <label className="ap-label">Classes *</label>
+                        <div
+                          style={{
+                            display: "flex", flexWrap: "wrap", gap: 8, padding: 8, minHeight: 78,
+                            border: "1px dashed var(--card-border,#cbd5e1)", borderRadius: 10,
+                            background: "var(--container-bg,#f8fafc)",
+                          }}
+                          role="grid"
+                          aria-label="Select classes"
+                        >
+                          {classes.map((c) => {
+                            const on = (form.classes || []).includes(c);
+                            return (
+                              <button
+                                key={c}
+                                type="button"
+                                role="gridcell"
+                                onClick={() => setField("classes", on ? (form.classes || []).filter((x) => x !== c) : [...(form.classes || []), c])}
+                                style={{
+                                  padding: "6px 12px", borderRadius: 20, fontSize: "0.9rem", fontWeight: on ? 800 : 600,
+                                  cursor: "pointer", border: `1px solid ${on ? "#001453" : "#94a3b8"}`,
+                                  background: on ? "#001453" : "transparent", color: on ? "#ffffff" : "#334155",
+                                  transition: "all 0.15s",
+                                }}
+                              >
+                                {on ? <><RiCheckLine size={13} style={{ marginRight: 6, verticalAlign: "middle" }} /> {c}</> : c}
+                              </button>
+                            );
+                          })}
+                          {(form.classes || []).length === 0 && classes.length && (
+                            <span style={{ color: "#a13834", fontSize: "0.8rem", marginTop: 6, display: "block" }}>Select at least one class.</span>
+                          )}
+                        </div>
+                        <span className="ap-hint" style={{ marginTop: 6, fontSize: "0.8rem", display: "block" }}>
+                          Tap to toggle classes — the same assignment is published to every selected class.
+                        </span>
+                      </div>
+                    ) : (
+                      <select className="ap-input" value={form[c.key] || ""} onChange={(e) => setField(c.key, e.target.value)}>
+                        <option value="">Selectâ€¦</option>
+                        {(c.key === "class" ? classes : c.key === "subject" ? subjectsForClasses(config.multiClass ? (form.classes || []) : [form.class]) : c.options || []).map((o) => (
+                          <option key={o} value={o}>{o}</option>
+                        ))}
+                      </select>
+                    )
                   ) : c.type === "file" ? (
                     <div>
                       <FileDrop
