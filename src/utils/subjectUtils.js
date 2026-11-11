@@ -223,6 +223,15 @@ export const schoolSubjects = {
     "Arts and Craft",
     "Diction"
   ],
+  "nursery3": [
+    "Literacy",
+    "Numeracy",
+    "General Subjects",
+    "Pre-writing",
+    "Christian Religious Knowledge",
+    "Arts and Craft",
+    "Diction"
+  ],
   year1: [
     "Basic Science",
     "Physical and Health Education",
