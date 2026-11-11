@@ -163,6 +163,7 @@ export default function StaffProfile() {
   // Deliberately not editable on this page — these belong to the administrator,
   // including the login email, which staff cannot self-change once assigned.
   const lockedRows = [
+    ["Admission Number", staff.admission_number || "—"],
     ["Staff No", staff.staff_no || "—"],
     ["Class", staff.class_assigned || "—"],
     ["Subjects", Array.isArray(staff.subjects) ? (staff.subjects.join(", ") || "—") : (staff.subjects || "—")],
