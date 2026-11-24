@@ -1,4 +1,5 @@
 // Spring Montessori staff portal entry point.
+// The root route only redirects; authenticated portal screens live under /home.
 "use client";
 
 import { useEffect } from "react";
