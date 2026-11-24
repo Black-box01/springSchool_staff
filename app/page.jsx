@@ -1,3 +1,4 @@
+// Spring Montessori staff portal entry point.
 "use client";
 
 import { useEffect } from "react";
