@@ -1716,13 +1716,19 @@ export default function Result() {
     try {
       if (fetchedResultId) {
         // Update record
-        const { error } = await supabase
+        const { data: updatedRows, error } = await supabase
           .from("spring_result")
           .update(updatedResultData)
-          .eq("id", fetchedResultId);
+          .eq("id", fetchedResultId)
+          .select("id");
 
         if (error) {
           toast.error("Error in Response, Reload application! ");
+          setIsUploading(false);
+          return;
+        }
+        if (!updatedRows || updatedRows.length === 0) {
+          toast.error("Result record was not updated. Reload the page and try again.");
           setIsUploading(false);
           return;
         }
@@ -1774,6 +1780,11 @@ ${detailedScores}`;
 
         if (error) {
           toast.error("Error in Response, Reload application! ");
+          setIsUploading(false);
+          return;
+        }
+        if (!created || created.length === 0) {
+          toast.error("Result insert was not confirmed. No email was sent.");
           setIsUploading(false);
           return;
         }
