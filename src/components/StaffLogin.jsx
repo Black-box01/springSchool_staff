@@ -92,11 +92,11 @@ export default function StaffLogin() {
 
         {!showRecovery ? (
           <form onSubmit={signIn} className="staff-login-form">
-            <label className="ap-label"><RiMailLine /> Email or Full Name</label>
+            <label className="ap-label"><RiMailLine /> Email</label>
             <input
               type="text"
               className="ap-input mb-3"
-              placeholder="you@springschool.com  ·  or your full name"
+              placeholder="you@springschool.com"
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
               required

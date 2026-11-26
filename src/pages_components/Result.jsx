@@ -1,5 +1,4 @@
 import React, { useState, useEffect, useRef } from "react";
-import { useRouter } from "next/router";
 import { useSearchParams } from "next/navigation";
 import { supabase } from "../supabaseClient.js";
 import { ToastContainer, toast } from 'react-toastify';
@@ -7,6 +6,7 @@ import 'react-toastify/dist/ReactToastify.css';
 import { abbreviateSubject, getStandardRemarks, normalizeSubjectName, schoolSubjects } from '../utils/subjectUtils';
 import { useStaff } from "../components/StaffShell.jsx";
 import { normCls, normSub, resultSubjectGuard, whereClassIn } from "../utils/scope.js";
+import AllResultsReview from './AllResultsReview.jsx';
 import Button from "react-bootstrap/Button";
 import Form from "react-bootstrap/Form";
 import Modal from "react-bootstrap/Modal";
@@ -39,7 +39,6 @@ import {
   RiInformationLine,
   RiEmotionHappyLine,
   RiRunLine,
-  RiBankLine,
 } from 'react-icons/ri';
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Tooltip, Legend } from 'chart.js';
 import { Bar } from 'react-chartjs-2';
@@ -160,8 +159,6 @@ const legacyClassOption = (label) => {
 // Main component: Handles student result entry, grading, and dynamic subject selection
 export default function Result() {
   const [user, setUser] = useState();
-  const [userAuth, setUserAuth] = useState([]);
-  const [teacherAuth, setTeacherAuth] = useState([]);
 
   const [studentClassFilter, setStudentClassFilter] = useState("");
   const [termFilter, setTermFilter] = useState(""); // State to manage the selected term
@@ -170,7 +167,6 @@ export default function Result() {
   const [studentIdMap, setStudentIdMap] = useState({});
   const [clampedCells, setClampedCells] = useState({}); // cells capped by SCORE_MAX
   const [scores, setScores] = useState({
-    debitAmount: { value: "" },
     // Initialize all psychomotor and affective domain fields
     handWriting: { value: "" },
     verbalFrequency: { value: "" },
@@ -202,6 +198,7 @@ export default function Result() {
     overall3rd: {},
   });
   const [showPreviewModal, setShowPreviewModal] = useState(false);
+  const [showReviewModal, setShowReviewModal] = useState(false);
   const [classStats, setClassStats] = useState([]);
   const [showRecordedChart, setShowRecordedChart] = useState(false); // Toggle the "Recorded vs Not Recorded" chart panel (hidden by default)
   const [showCompleteness, setShowCompleteness] = useState(false); // Toggle the "Result Completeness" panel (hidden by default)
@@ -215,7 +212,6 @@ export default function Result() {
   const [exportType, setExportType] = useState('general');
   const [exportScope, setExportScope] = useState('all');
   const [exportStudentName, setExportStudentName] = useState('');
-  const [devAuth, setDevAuth] = useState([]);
 
   // ---- assignment scope (see src/utils/scope.js) --------------------------
   // A form (class) teacher owns every subject of a class; a subject teacher owns
@@ -251,6 +247,9 @@ export default function Result() {
   // currently selected — form teachers edit the whole class as before
   const subjectScoped =
     !!scope && !scope.isGeneral && !isFormTeacherIn(studentClassFilter);
+  // Review is read-only and follows the same class/subject scope as the editor.
+  // Publishing controls are deliberately not mounted anywhere in this portal.
+  const canReviewAllResults = !!scope && !scope.isGeneral && scope.isAcademic !== false;
 
   // A teacher is responsible for a class when they are in general/admin scope,
   // the form (class) teacher of it, or a subject teacher assigned any subject
@@ -262,8 +261,6 @@ export default function Result() {
     isFormTeacherIn(cls) ||
     (scope.subjectPairs || []).some((p) => normCls(p.class) === normCls(cls));
 
-  // const router = useRouter(); // Unused
-
   useEffect(() => {
     const getUserData = async () => {
       await supabase.auth.getUser().then((value) => {
@@ -272,62 +269,8 @@ export default function Result() {
         }
       });
     };
-    // check if it is working
-    const fetchUserAuth = async () => {
-      try {
-        const { data, error } = await supabase
-          .from('spring_userauth')
-          .select('email');
-        if (error) throw error;
-        setUserAuth(data);
-      } catch (error) {
-        // Handle error if needed
-      }
-    };
-    
-    const fetchTeacherAuth = async () => {
-      try {
-        const { data, error } = await supabase
-          .from('spring_teacherauth')
-          .select('email');
-        if (error) throw error;
-        setTeacherAuth(data);
-      } catch (error) {
-        // Handle error if needed
-      }
-    };
-
-    const fetchDevAuth = async () => {
-      try {
-        const { data, error } = await supabase
-          .from('devauth')
-          .select('email');
-        if (error) throw error;
-        setDevAuth(data);
-      } catch (error) {
-        // Handle error if needed
-      }
-    };
-    
     getUserData();
-    fetchUserAuth();
-    fetchTeacherAuth();
-    fetchDevAuth();
   }, []);
-
-  // Check if the current user is a teacher
-  const isTeacher = user && teacherAuth && teacherAuth.some && teacherAuth.some(auth => auth.email === user?.user_metadata?.email);
-  const isDev = user && devAuth && devAuth.some && devAuth.some(auth => auth.email === user?.user_metadata?.email);
-
-  // Whether the signed-in user may run the class result actions (Preview, Result
-  // Progress, Export). In the staff portal any scoped teacher qualifies; the
-  // admin role-table checks are kept so the block also behaves correctly if this
-  // component is ever rendered for an admin/dev account.
-  const canManageResultActions =
-    !!scope ||
-    isTeacher ||
-    isDev ||
-    (userAuth && userAuth.some && userAuth.some((auth) => auth.email === user?.user_metadata?.email));
 
   // Resolve the acting staff member for the audit trail / notification. Staff
   // accounts carry no email in user_metadata, so reading it alone resolved to
@@ -337,15 +280,6 @@ export default function Result() {
     String(scope?.staff?.email || user?.email || user?.user_metadata?.email || '').trim();
   const getCurrentUserName = () =>
     String(scope?.staff?.name || user?.user_metadata?.full_name || '').trim();
-
-  // Resolve the acting user's role for audit logging
-  const getAuditRole = () => {
-    const em = getCurrentUserEmail();
-    if ((devAuth || []).some((a) => a.email === em)) return "developer";
-    if ((userAuth || []).some((a) => a.email === em)) return "admin";
-    if ((teacherAuth || []).some((a) => a.email === em)) return "teacher";
-    return "";
-  };
 
   const handleExport = async () => {
     toast.info("Exporting data...");
@@ -974,7 +908,8 @@ export default function Result() {
                   ? "overall2nd"
                   : "overall3rd";
 
-            const overallResult = result[overallKey];
+            const rawOverallResult = result[overallKey];
+            const overallResult = Array.isArray(rawOverallResult) ? rawOverallResult[0] : rawOverallResult;
 
             if (overallResult) {
               ["daysPresent", "daysAbsent", "punctuality", "neatness", "honesty", "coOperation",
@@ -1133,7 +1068,8 @@ export default function Result() {
                   ? "overall2nd"
                   : "overall3rd";
 
-            const overallResult = result[overallKey];
+            const rawOverallResult = result[overallKey];
+            const overallResult = Array.isArray(rawOverallResult) ? rawOverallResult[0] : rawOverallResult;
 
             if (overallResult) {
               ["daysPresent", "daysAbsent", "punctuality", "neatness", "honesty", "coOperation",
@@ -1746,7 +1682,6 @@ export default function Result() {
       handlingTools: scores["handlingTools"]?.value || "",
       drawingPainting: scores["drawingPainting"]?.value || "",
       musicalSkills: scores["musicalSkills"]?.value || "",
-      debitAmount: scores["debitAmount"]?.value || "",
     }
 
     const updatedResultData = {
@@ -1897,61 +1832,6 @@ ${detailedScores}`;
     }
   }
 
-  // Function to update the `uploadResult` field in Supabase
-  const finalizeAndPublishResult = async () => {
-    if (!fetchedResultId) {
-      toast.warn("No result has been uploaded yet to finalize.");
-      return;
-    }
-
-    try {
-      // First, get the result details for the email notification
-      const { data: resultData, error: fetchError } = await supabase
-        .from("spring_result")
-        .select("studentName, studentClass, term1Subjects, term2Subjects, term3Subjects")
-        .eq("id", fetchedResultId)
-        .single();
-
-      if (fetchError) throw fetchError;
-
-      const { /* data, */ error } = await supabase
-        .from("spring_result")
-        .update({ uploadResult: true })
-        .eq("id", fetchedResultId);
-
-      if (error) throw error;
-      
-      // Determine which term has data
-      let termInfo = "Unknown Term";
-      let termSubjects = [];
-      if (resultData.term1Subjects && resultData.term1Subjects.length > 0) {
-        termInfo = "1st term";
-        termSubjects = resultData.term1Subjects;
-      } else if (resultData.term2Subjects && resultData.term2Subjects.length > 0) {
-        termInfo = "2nd term";
-        termSubjects = resultData.term2Subjects;
-      } else if (resultData.term3Subjects && resultData.term3Subjects.length > 0) {
-        termInfo = "3rd term";
-        termSubjects = resultData.term3Subjects;
-      }
-      
-      // Send email notification for published results
-      const emailSubject = 'Student Result Published';
-      const currentUserEmail = getCurrentUserEmail();
-      const emailMessage = `Student result has been published by ${getCurrentUserName() || currentUserEmail || 'a staff member'}:
-
-Student Name: ${resultData.studentName}
-Class: ${resultData.studentClass}
-Term: ${termInfo}
-Number of Subjects: ${termSubjects.length}`;
-      await sendEmailNotification(supabase, emailSubject, emailMessage);
-      
-      toast.success("Result finalized and Uploaded");
-    } catch (error) {
-      toast.error("Error finalizing result: " + error.message);
-    }
-  }
-
   const handleClosePreviewModal = () => setShowPreviewModal(false);
 
   return (
@@ -1965,18 +1845,33 @@ Number of Subjects: ${termSubjects.length}`;
             <h1 className="res-title">
               <span className="res-title-ic"><RiUploadCloud2Line /></span> Upload Results Session
             </h1>
-            <p className="res-sub">Record, review and publish student results for each term.</p>
+            <p className="res-sub">Record and review student results for each term.</p>
           </div>
-          <div className="res-pills">
-            {studentClassFilter && (
-              <span className="res-pill"><RiGraduationCapLine /> {studentClassFilter}</span>
+          <div className="res-head-tools">
+            <div className="res-pills">
+              {studentClassFilter && (
+                <span className="res-pill"><RiGraduationCapLine /> {studentClassFilter}</span>
+              )}
+              {termFilter && (
+                <span className="res-pill"><RiTimeLine /> {termFilter}</span>
+              )}
+              <span className="res-pill alt">
+                {purpose === "midterm" ? "Midterm Result" : "Full Term Result"}
+              </span>
+            </div>
+            {canReviewAllResults && (
+              <div className="res-review-action">
+                <button
+                  type="button"
+                  className="res-btn primary"
+                  onClick={() => setShowReviewModal(true)}
+                  title="Preview results for your assigned classes without selecting a student"
+                >
+                  <RiEyeLine /> All Results Review
+                </button>
+                <span>No student details needed</span>
+              </div>
             )}
-            {termFilter && (
-              <span className="res-pill"><RiTimeLine /> {termFilter}</span>
-            )}
-            <span className="res-pill alt">
-              {purpose === "midterm" ? "Midterm Result" : "Full Term Result"}
-            </span>
           </div>
         </div>
 
@@ -2064,13 +1959,8 @@ Number of Subjects: ${termSubjects.length}`;
           </div>
         </div>
 
-        {/* Role-aware action bar */}
+        {/* Teacher-safe result actions — publishing remains in the admin portal. */}
         <div className="res-actions">
-          {(userAuth && userAuth.some && userAuth.some(auth => auth.email === user?.user_metadata?.email)) && (
-            <button className="res-btn green" onClick={finalizeAndPublishResult}>
-              <RiCheckLine /> Finish & Publish Result
-            </button>
-          )}
           <button
             className="res-btn primary"
             onClick={uploadResults}
@@ -2086,7 +1976,7 @@ Number of Subjects: ${termSubjects.length}`;
               </>
             )}
           </button>
-          {canManageResultActions && (
+          {canReviewAllResults && (
             <>
               <button
                 className="res-btn amber"
@@ -2655,17 +2545,26 @@ Number of Subjects: ${termSubjects.length}`;
         "attitudeToSchoolWork",
       ].map((option) => (
         <div className="res-field" key={option}>
-          <label htmlFor={option} className="res-label">
+          <label className="res-label">
             {option.replace(/_/g, " ")}
           </label>
-          <input
-            id={option}
-            type="number"
-            className="res-input"
-            value={scores?.[option]?.value ?? ""}
-            placeholder={`Rate from 1 to 5`}
-            onChange={(e) => handleInputChange(option, "value", e.target.value)}
-          />
+          <div className="radio-group">
+            {[1, 2, 3, 4, 5].map((level) => {
+              const isSelected = String(scores?.[option]?.value ?? "") === String(level);
+              return (
+                <label key={level} className={`radio-option ${isSelected ? 'selected' : ''}`}>
+                  <input
+                    type="radio"
+                    name={option}
+                    value={level}
+                    checked={isSelected}
+                    onChange={(e) => handleInputChange(option, "value", e.target.value)}
+                  />
+                  <span>{level}</span>
+                </label>
+              );
+            })}
+          </div>
         </div>
       ))}
       </div>
@@ -2684,43 +2583,31 @@ Number of Subjects: ${termSubjects.length}`;
         "musicalSkills",
       ].map((option) => (
         <div className="res-field" key={option}>
-          <label htmlFor={option} className="res-label">
+          <label className="res-label">
             {option.replace(/_/g, " ")}
           </label>
-          <input
-            id={option}
-            type="number"
-            className="res-input"
-            value={scores?.[option]?.value ?? ""}
-            placeholder={`Rate from 1 to 5`}
-            onChange={(e) => handleInputChange(option, "value", e.target.value)}
-          />
+          <div className="radio-group">
+            {[1, 2, 3, 4, 5].map((level) => {
+              const isSelected = String(scores?.[option]?.value ?? "") === String(level);
+              return (
+                <label key={level} className={`radio-option ${isSelected ? 'selected' : ''}`}>
+                  <input
+                    type="radio"
+                    name={option}
+                    value={level}
+                    checked={isSelected}
+                    onChange={(e) => handleInputChange(option, "value", e.target.value)}
+                  />
+                  <span>{level}</span>
+                </label>
+              );
+            })}
+          </div>
         </div>
       ))}
       </div>
     </div>
     
-    {/* Debit Amount Section - Only visible to spring_userauth users */}
-    {(userAuth && userAuth.some && userAuth.some(auth => auth.email === user?.user_metadata?.email)) && (
-      <div className="res-eval">
-        <h5><span className="ic red"><RiBankLine /></span> Debit Amount</h5>
-        <div className="res-grid2">
-          <div className="res-field">
-            <label htmlFor="debitAmount" className="res-label">
-              Amount
-            </label>
-            <input
-              id="debitAmount"
-              type="number"
-              className="res-input"
-              value={scores?.debitAmount?.value ?? ""}
-              placeholder="Enter debit amount"
-              onChange={(e) => handleInputChange("debitAmount", "value", e.target.value)}
-            />
-          </div>
-        </div>
-      </div>
-    )}
   </div>
 </div>
         )}
@@ -2753,6 +2640,18 @@ Number of Subjects: ${termSubjects.length}`;
             </button>
           </div>
         </Modal>
+
+        {/* Read-only staff review: assigned classes/subjects only, no publishing. */}
+        <AllResultsReview
+          show={showReviewModal}
+          onHide={() => setShowReviewModal(false)}
+          resultTable="spring_result"
+          studentTable="spring_student"
+          defaultTerm={termFilter}
+          defaultPurpose={purpose === "midterm" ? "midterm" : "general"}
+          defaultClass={studentClassFilter}
+          scope={scope}
+        />
       </div>
     </div>
   );
