@@ -9,7 +9,7 @@ import Form from 'react-bootstrap/Form';
 import Modal from 'react-bootstrap/Modal';
 import { sendEmailNotification } from '../api/emailNotificationService';
 import { logAction } from '../api/auditLog';
-import { schoolSubjects } from '../utils/subjectUtils';
+import { schoolSubjects, subjectsForClass } from '../utils/subjectUtils';
 import { normCls, normSub } from '../utils/scope.js';
 import { ownedByMe, assertOwnership, withAuthor } from '../utils/ownership.js';
 import {
@@ -129,9 +129,12 @@ const CbtQuestions = () => {
   // is EMPTY (pick a class first) so Add and Edit behave identically and always
   // respect scope. guardWrite's mayPair stays the save-time backstop.
   const subjectChoicesFor = (cls) => {
-    if (!scope || scope.isGeneral) return allSubjects;
+    const classSubjects = subjectsForClass(cls);
+    if (!scope || scope.isGeneral) return classSubjects.length ? classSubjects : allSubjects;
     if (!cls) return [];
-    if (scope.classTeacherClasses.some((x) => normCls(x) === normCls(cls))) return allSubjects;
+    if (scope.classTeacherClasses.some((x) => normCls(x) === normCls(cls))) {
+      return classSubjects.length ? classSubjects : allSubjects;
+    }
     return scope.subjectPairs
       .filter((p) => normCls(p.class) === normCls(cls))
       .map((p) => p.subject);

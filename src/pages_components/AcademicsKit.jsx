@@ -7,7 +7,7 @@ import { StaffContext } from "../components/StaffShell.jsx";
 import { normCls, normSub, inCurrentSession } from "../utils/scope.js";
 import { authorField, ownedByMe, assertOwnership } from "../utils/ownership.js";
 import { logAction } from "../api/auditLog.js";
-import { schoolSubjects } from "../utils/subjectUtils.js";
+import { schoolSubjects, subjectsForClass } from "../utils/subjectUtils.js";
 import { toast } from "react-toastify";
 import {
   RiAddLine,
@@ -44,8 +44,14 @@ export function useScopedOptions() {
   const classes = scope.allClasses;
   const subjectsFor = (cls) => {
     if (!cls) return ALL_SUBJECTS;
-    if (scope.classTeacherClasses.some((c) => normCls(c) === normCls(cls))) return ALL_SUBJECTS;
-    return scope.subjectPairs.filter((p) => normCls(p.class) === normCls(cls)).map((p) => p.subject);
+    const classSubjects = subjectsForClass(cls);
+    const assigned = scope.subjectPairs
+      .filter((p) => normCls(p.class) === normCls(cls))
+      .map((p) => p.subject);
+    if (scope.classTeacherClasses.some((c) => normCls(c) === normCls(cls))) {
+      return classSubjects.length ? classSubjects : ALL_SUBJECTS;
+    }
+    return assigned;
   };
   return { scope, classes, subjectsFor };
 }
@@ -177,7 +183,13 @@ export function makeAcademicsPage(config) {
     const subjectsForClasses = (clsList) => {
       if (!clsList || !clsList.length) return ALL_SUBJECTS;
       if (scope.isGeneral) return ALL_SUBJECTS;
-      if (clsList.every((c) => scope.classTeacherClasses.some((x) => normCls(x) === normCls(c)))) return ALL_SUBJECTS;
+      if (clsList.every((c) => scope.classTeacherClasses.some((x) => normCls(x) === normCls(c)))) {
+        // Every class in the list is one this teacher owns; offer the union of
+        // those classes' canonical subject lists.
+        const union = new Set();
+        clsList.forEach((c) => subjectsForClass(c).forEach((s) => union.add(s)));
+        return union.size ? Array.from(union).sort() : ALL_SUBJECTS;
+      }
       let set = null;
       for (const c of clsList) {
         const s = new Set(subjectsFor(c));

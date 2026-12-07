@@ -1,9 +1,11 @@
-// Utility functions for subject abbreviations and standardized remarks
+// Utility functions for subject abbreviations, class subject lists and grading.
 
-// Subject abbreviation mapping
+// Display abbreviations for legacy long-form subject names. The new canonical
+// labels are already what the school prints on result cards, so most entries
+// simply return the name unchanged.
 const SUBJECT_ABBREVIATIONS = {
   'Physical and Health Education': 'P H E',
-  'Information & Communication Technology': 'ICT', 
+  'Information & Communication Technology': 'ICT',
   'Cultural and creative arts': 'C C A',
   'Christian Religious Knowledge': 'C R S',
   'Basic Science': 'Basic Science',
@@ -39,12 +41,12 @@ export function abbreviateSubject(subjectName) {
   if (ABBREVIATION_TO_FULL[subjectName]) {
     return subjectName; // Already abbreviated
   }
-  
+
   // Check if we have a direct mapping
   if (SUBJECT_ABBREVIATIONS[subjectName]) {
     return SUBJECT_ABBREVIATIONS[subjectName];
   }
-  
+
   // For compound subjects like "English Language & Literature"
   // Try to find partial matches
   for (const [full, abbr] of Object.entries(SUBJECT_ABBREVIATIONS)) {
@@ -52,7 +54,7 @@ export function abbreviateSubject(subjectName) {
       return abbr;
     }
   }
-  
+
   // If no mapping found, return original name
   return subjectName;
 }
@@ -65,7 +67,7 @@ export function expandSubjectAbbreviation(abbr) {
 // Standardized remarks for student performance
 export const STANDARD_REMARKS = [
   'Excellent',
-  'Very good', 
+  'Very good',
   'Good',
   'Fair',
   'Poor',
@@ -78,16 +80,46 @@ export const STANDARD_REMARKS = [
   'Outstanding performance'
 ];
 
-// Grade-based remarks mapping
+// Grade-based remarks mapping (primary scale). Kept for compatibility with
+// screens that offer a remark picker.
 export const GRADE_REMARKS = {
   'A+': ['Excellent', 'Outstanding', 'Exceptional'],
-  'A': ['Very good', 'Outstanding', 'Superior'],
-  'B+': ['Good', 'Satisfactory', 'Above average'],
+  'A': ['Excellent', 'Outstanding', 'Superior'],
+  'B+': ['Very Good', 'Good', 'Above average'],
   'B': ['Good', 'Satisfactory', 'Competent'],
   'C+': ['Fair', 'Average', 'Acceptable'],
   'C': ['Fair', 'Average', 'Basic'],
-  'D': ['Poor', 'Below average', 'Needs improvement'],
-  'E': ['Poor', 'Unsatisfactory', 'Requires more effort']
+  'D': ['Weak', 'Below average', 'Needs improvement'],
+  'E': ['Failed', 'Poor', 'Unsatisfactory']
+};
+
+// The exact remark the result card prints for each grade, per level.
+export const GRADE_REMARKS_BY_LEVEL = {
+  nursery: {
+    A: 'Distinction',
+    B: 'Very Good',
+    C: 'Good',
+    D: 'Pass',
+    E: 'Fail'
+  },
+  primary: {
+    A: 'Excellent',
+    'B+': 'Very Good',
+    B: 'Good',
+    C: 'Fair',
+    D: 'Weak',
+    E: 'Failed'
+  },
+  secondary: {
+    'A+': 'Excellent',
+    A: 'Very Good',
+    'B+': 'Very Good',
+    B: 'Good',
+    'C+': 'Fair',
+    C: 'Fair',
+    D: 'Below Average',
+    E: 'Poor'
+  }
 };
 
 // Function to get standard remarks for a grade
@@ -100,83 +132,159 @@ export function isStandardRemark(remark) {
   return STANDARD_REMARKS.includes(remark);
 }
 
-// Subject normalization mapping (handles common variations and abbreviations)
+// Subject normalization mapping: every legacy label the system has stored is
+// folded onto the canonical label printed on the new result cards.
 const SUBJECT_NORMALIZATION_MAP = {
-  // Cultural and Creative Arts
-  'c c a': 'Cultural and creative arts',
-  'cca': 'Cultural and creative arts',
-  'cultural & creative arts': 'Cultural and creative arts',
-  'cultural and creative art': 'Cultural and creative arts',
-  
-  // Christian Religious Knowledge
-  'c r k': 'Christian Religious Knowledge',
-  'crk': 'Christian Religious Knowledge',
-  'c r s': 'Christian Religious Knowledge',
-  'crs': 'Christian Religious Knowledge',
-  'christian religious studies': 'Christian Religious Knowledge',
-  'christain religious studies': 'Christian Religious Knowledge',
-  
-  // Physical and Health Education
-  'p h e': 'Physical and Health Education',
-  'phe': 'Physical and Health Education',
-  'physical & health education': 'Physical and Health Education',
-  
-  // Information & Communication Technology
-  'i c t': 'Information & Communication Technology',
-  'ict': 'Information & Communication Technology',
-  'information and computer technology': 'Information & Communication Technology',
-  'information & computer technology': 'Information & Communication Technology',
-  'information and communication technology': 'Information & Communication Technology',
-  'information & communication technology': 'Information & Communication Technology',
-  'unformation & computer technology': 'Information & Communication Technology',
-  'unformation and computer technology': 'Information & Communication Technology',
-  
-  // English / English Language variations
-  'englishlanguage': 'English',
-  'english language': 'English',
-  'englishstudies': 'English Studies',
-  'english studies': 'English Studies',
-  
-  // Pre-Vocational Studies
-  'p v s': 'Pre-Vocational',
-  'pvs': 'Pre-Vocational',
-  'pre vocational': 'Pre-Vocational',
-  
-  // P. S. H. E variations
-  'p. s. h. e': 'P. S. H. E',
-  'p s h e': 'P. S. H. E',
-  'pshe': 'P. S. H. E',
-  'p.s.h.e': 'P. S. H. E',
-  
-  // History variations
-  'h i s': 'History',
-  'his': 'History',
-  'h.i.s': 'History',
-  
+  // Mathematics / quantitative
+  'mathematics': 'Mathematics/Quant.',
+  'maths': 'Mathematics/Quant.',
+  'mathematics/quant.': 'Mathematics/Quant.',
+  'mathematics/quant': 'Mathematics/Quant.',
+  'quantitative reasoning': 'Quantitative Reasoning',
+
+  // English / verbal
+  'english': 'English Studies/Verbal',
+  'english language': 'English Studies/Verbal',
+  'english studies': 'English Studies/Verbal',
+  'english studies/verbal': 'English Studies/Verbal',
+  'verbal reasoning': 'Verbal Reasoning',
+
+  // Basic science / technology
+  'basic science': 'Basic Science & Tech',
+  'basic science and technology': 'Basic Science & Tech',
+  'basic science & technology': 'Basic Science & Tech',
+  'basic science & tech': 'Basic Science & Tech',
+
+  // Physical & health education
+  'physical and health education': 'PHE',
+  'physical & health education': 'PHE',
+  'p h e': 'PHE',
+  'phe': 'PHE',
+  'p. s. h. e': 'PHE',
+  'p s h e': 'PHE',
+  'pshe': 'PHE',
+  'p.s.h.e': 'PHE',
+  'health habit/phe': 'Health Habit/PHE',
+
+  // ICT
+  'i c t': 'ICT',
+  'ict': 'ICT',
+  'information and computer technology': 'ICT',
+  'information & computer technology': 'ICT',
+  'information and communication technology': 'ICT',
+  'information & communication technology': 'ICT',
+  'unformation & computer technology': 'ICT',
+  'unformation and computer technology': 'ICT',
+
+  // Christian religious studies
+  'c r k': 'CRS',
+  'crk': 'CRS',
+  'c r s': 'CRS',
+  'crs': 'CRS',
+  'christian religious knowledge': 'CRS',
+  'christian religious studies': 'CRS',
+  'christain religious studies': 'CRS',
+  'christ. rel. know.': 'Christ. Rel. Know.',
+
+  // Cultural & creative arts
+  'c c a': 'Cultural/Creative Arts/Drawing',
+  'cca': 'Cultural/Creative Arts/Drawing',
+  'cultural and creative arts': 'Cultural/Creative Arts/Drawing',
+  'cultural & creative arts': 'Cultural/Creative Arts/Drawing',
+  'cultural and creative art': 'Cultural/Creative Arts/Drawing',
+  'cultural/creative arts/drawing': 'Cultural/Creative Arts/Drawing',
+  'creative arts': 'Creative Arts',
+
+  // Vocational studies
+  'p v s': 'Vocational Studies',
+  'pvs': 'Vocational Studies',
+  'pre vocational': 'Vocational Studies',
+  'pre-vocational': 'Vocational Studies',
+  'vocational studies': 'Vocational Studies',
+
+  // Handwriting / spelling
+  'handwriting': 'Hand Writing',
+  'hand writing': 'Hand Writing',
+  'spelling/dict.': 'Spelling/Dict.',
+  'spelling/dict': 'Spelling/Dict.',
+  'spelling/dictation': 'Spelling/Dictation',
+
+  // Early-years subjects
+  'painting/drawing': 'Painting/Drawing',
+  'practical life': 'Practical life',
+  'social habit/studies': 'Social Habit/Studies',
+  'general knowledge': 'General Knowledge',
+  'rhymes': 'Rhymes',
+  'digital technology': 'Digital Technology',
+  'abacus': 'Abacus',
+
   // Others
-  'maths': 'Numeracy', // Assuming for lower classes or verify? Wait, year 7+ uses Mathematics. Lower uses Numeracy.
-  // Actually, let's stick to the specific ones mentioned and obvious abbreviations.
-  // 'maths' -> 'Mathematics' is safer for upper classes, but lower uses Numeracy.
-  // I'll leave 'maths' out for now unless I see it.
+  'phonics': 'Phonics',
+  'music': 'Music',
+  'igbo': 'Igbo',
+  'civic education': 'Civic Education',
+  'home economics': 'Home Economics',
+  'agricultural science': 'Agricultural Science',
+  'stem/coding': 'STEM/Coding',
+  'science': 'Science'
 };
 
-// Function to normalize subject names to canonical form
-export function normalizeSubjectName(subjectName) {
+// Function to normalize subject names to canonical form. The optional class
+// argument matters for labels that mean different subjects at different levels
+// (e.g. "Literacy" is a Nursery subject but "English Studies/Verbal" in Year 1).
+export function normalizeSubjectName(subjectName, classNameOrLevel) {
   if (!subjectName) return subjectName;
-  
-  const normalized = subjectName.toLowerCase().trim().replace(/\s+/g, ' ');
-  
+
+  const normalized = String(subjectName).toLowerCase().trim().replace(/\s+/g, ' ');
+  const level = classNameOrLevel ? getClassLevelGroup(classNameOrLevel) : '';
+
+  // Legacy early-years labels folded onto the new Nursery 1-3 lists.
+  if (level === 'nursery') {
+    const nurseryAliases = {
+      'pre-writing': 'Hand Writing',
+      'pre writing': 'Hand Writing',
+      'arts and craft': 'Creative Arts',
+      'general subjects': 'General Knowledge',
+      'diction': 'Spelling/Dictation',
+      'christian religious knowledge': 'Christ. Rel. Know.',
+      'c.r.k': 'Christ. Rel. Know.',
+      'crk': 'Christ. Rel. Know.',
+      'c r k': 'Christ. Rel. Know.',
+      'phe': 'Health Habit/PHE',
+      'p.h.e': 'Health Habit/PHE',
+      'physical and health education': 'Health Habit/PHE',
+      'physical & health education': 'Health Habit/PHE',
+      'health habit/phe': 'Health Habit/PHE',
+      'basic science': 'Science',
+      'basic science & tech': 'Science',
+      'ict': 'Digital Technology',
+      'information & communication technology': 'Digital Technology',
+      'digital technology': 'Digital Technology'
+    };
+    if (nurseryAliases[normalized]) return nurseryAliases[normalized];
+  }
+
+  // Legacy primary labels folded onto the Year 1-6 list.
+  if (level === 'primary') {
+    const primaryAliases = {
+      'numeracy': 'Mathematics/Quant.',
+      'literacy': 'English Studies/Verbal',
+      'diction': 'Spelling/Dict.'
+    };
+    if (primaryAliases[normalized]) return primaryAliases[normalized];
+  }
+
   // Direct check in normalization map
   if (SUBJECT_NORMALIZATION_MAP[normalized]) {
     return SUBJECT_NORMALIZATION_MAP[normalized];
   }
-  
+
   // Check against abbreviations (reverse mapping)
   // We need to handle case insensitivity for ABBREVIATION_TO_FULL keys too
-  const abbrEntry = Object.entries(ABBREVIATION_TO_FULL).find(([abbr]) => 
+  const abbrEntry = Object.entries(ABBREVIATION_TO_FULL).find(([abbr]) =>
     abbr.toLowerCase().replace(/\s+/g, '') === normalized.replace(/\s+/g, '')
   );
-  
+
   if (abbrEntry) {
     return abbrEntry[1];
   }
@@ -187,146 +295,186 @@ export function normalizeSubjectName(subjectName) {
 // Export the mappings for direct access
 export { SUBJECT_ABBREVIATIONS, ABBREVIATION_TO_FULL };
 
+// ---------------------------------------------------------------------------
+// Class subject lists
+// ---------------------------------------------------------------------------
+// The school's canonical subject lists. Creche / Pre-Nursery use the Nursery 1
+// list; Nursery 1/2/3 each add the subjects that level introduces; Year 1-6 all
+// share the primary list.
+const NURSERY_1_SUBJECTS = [
+  'Phonics',
+  'Literacy',
+  'Spelling/Dictation',
+  'Hand Writing',
+  'Numeracy',
+  'Painting/Drawing',
+  'Practical life',
+  'Creative Arts',
+  'Science',
+  'Social Habit/Studies',
+  'Health Habit/PHE',
+  'General Knowledge',
+  'Christ. Rel. Know.',
+  'Rhymes',
+  'Igbo'
+];
+
+const NURSERY_2_SUBJECTS = [
+  ...NURSERY_1_SUBJECTS,
+  'Digital Technology'
+];
+
+const NURSERY_3_SUBJECTS = [
+  ...NURSERY_2_SUBJECTS,
+  'Abacus'
+];
+
+const PRIMARY_SUBJECTS = [
+  'Mathematics/Quant.',
+  'English Studies/Verbal',
+  'Igbo',
+  'Spelling/Dict.',
+  'Hand Writing',
+  'Basic Science & Tech',
+  'Vocational Studies',
+  'Agricultural Science',
+  'ICT',
+  'French',
+  'CRS',
+  'Cultural/Creative Arts/Drawing',
+  'PHE',
+  'Phonics',
+  'Music',
+  'Civic Education',
+  'Home Economics',
+  'Verbal Reasoning',
+  'Quantitative Reasoning',
+  'STEM/Coding'
+];
+
 export const schoolSubjects = {
-  creche: [
-    "Literacy",
-    "Numeracy",
-    "General Subjects",
-    "Pre-writing",
-    "Christian Religious Knowledge",
-    "Diction"
-  ],
-  "pre-nursery1": [
-    "Literacy",
-    "Numeracy",
-    "General Subjects",
-    "Pre-writing",
-    "Christian Religious Knowledge",
-    "Arts and Craft",
-    "Diction",
-  ],
-  "pre-nursery2": [
-    "Literacy",
-    "Numeracy",
-    "General Subjects",
-    "Pre-writing",
-    "Christian Religious Knowledge",
-    "Arts and Craft",
-    "Diction"
-  ],
-  nursery: [
-    "Literacy",
-    "Numeracy",
-    "General Subjects",
-    "Pre-writing",
-    "Christian Religious Knowledge",
-    "Arts and Craft",
-    "Diction"
-  ],
-  "nursery3": [
-    "Literacy",
-    "Numeracy",
-    "General Subjects",
-    "Pre-writing",
-    "Christian Religious Knowledge",
-    "Arts and Craft",
-    "Diction"
-  ],
-  year1: [
-    "Basic Science",
-    "Physical and Health Education",
-    "Information & Communication Technology",
-    "Pre-Vocational",
-    "Numeracy",
-    "P. S. H. E",
-    "Critical Thinking",
-    "Literacy",
-    "Diction",
-    "Cultural and creative arts",
-    "Geography",
-    "Christian Religious Knowledge",
-    "Music",
-    "Handwriting"
-  ],
-  year2: [
-    "Basic Science",
-    "Physical and Health Education",
-    "Information & Communication Technology",
-    "Pre-Vocational",
-    "Numeracy",
-    "P. S. H. E",
-    "Critical Thinking",
-    "Literacy",
-    "Diction",
-    "Cultural and creative arts",
-    "Geography",
-    "Christian Religious Knowledge",
-    "Music",
-    "Handwriting"
-  ],
-  year3: [
-    "Basic Science",
-    "Physical and Health Education",
-    "Information & Communication Technology",
-    "Pre-Vocational",
-    "Numeracy",
-    "P. S. H. E",
-    "Critical Thinking",
-    "Literacy",
-    "Diction",
-    "Cultural and creative arts",
-    "Geography",
-    "Christian Religious Knowledge",
-    "Music",
-    "Handwriting"
-  ],
-  year4: [
-    "Basic Science",
-    "Physical and Health Education",
-    "Information & Communication Technology",
-    "Pre-Vocational",
-    "Numeracy",
-    "P. S. H. E",
-    "Critical Thinking",
-    "Literacy",
-    "Diction",
-    "Cultural and creative arts",
-    "Geography",
-    "Christian Religious Knowledge",
-    "Music",
-    "Handwriting"
-  ],
-  year5: [
-    "Basic Science",
-    "Physical and Health Education",
-    "Information & Communication Technology",
-    "Pre-Vocational",
-    "Numeracy",
-    "P. S. H. E",
-    "Critical Thinking",
-    "Literacy",
-    "Diction",
-    "Cultural and creative arts",
-    "Geography",
-    "Christian Religious Knowledge",
-    "Music",
-    "Handwriting"
-  ],
-  year6: [
-    "Basic Science",
-    "Physical and Health Education",
-    "Information & Communication Technology",
-    "Pre-Vocational",
-    "Numeracy",
-    "P. S. H. E",
-    "Critical Thinking",
-    "Literacy",
-    "Diction",
-    "Cultural and creative arts",
-    "Geography",
-    "Christian Religious Knowledge",
-    "Music",
-    "Handwriting"
-  ]
+  creche: NURSERY_1_SUBJECTS,
+  prenursery1: NURSERY_1_SUBJECTS,
+  prenursery2: NURSERY_1_SUBJECTS,
+  'pre-nursery1': NURSERY_1_SUBJECTS,
+  'pre-nursery2': NURSERY_1_SUBJECTS,
+  nursery: NURSERY_1_SUBJECTS,
+  nursery1: NURSERY_1_SUBJECTS,
+  nursery2: NURSERY_2_SUBJECTS,
+  nursery3: NURSERY_3_SUBJECTS,
+  year1: PRIMARY_SUBJECTS,
+  year2: PRIMARY_SUBJECTS,
+  year3: PRIMARY_SUBJECTS,
+  year4: PRIMARY_SUBJECTS,
+  year5: PRIMARY_SUBJECTS,
+  year6: PRIMARY_SUBJECTS
 };
 
+// Resolve the subjects actually taught in a class label. Every surface that
+// offers a subject picker (results, CBT, staff assignments, lesson plans) must
+// filter through this instead of flattening schoolSubjects, so a Nursery 1
+// teacher is never offered Abacus and a Year 4 teacher never Painting/Drawing.
+// Returns [] for labels outside the known set.
+export function subjectsForClass(className) {
+  const key = String(className || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!key) return [];
+  if (key.includes('creche')) return schoolSubjects.creche.slice();
+  if (key.includes('prenursery')) return schoolSubjects.prenursery1.slice();
+  if (key.includes('nursery')) {
+    if (key.includes('nursery3')) return schoolSubjects.nursery3.slice();
+    if (key.includes('nursery2')) return schoolSubjects.nursery2.slice();
+    return schoolSubjects.nursery1.slice();
+  }
+  const m = key.match(/year(\d+)/);
+  if (m) return (schoolSubjects[`year${Number(m[1])}`] || []).slice();
+  return [];
+}
+
+// Stable key for a class label ("Nursery 2" -> "nursery2", "Pre-Nursery 1" ->
+// "prenursery1"), used where a schoolSubjects entry is needed directly.
+export function classSubjectKey(className) {
+  const key = String(className || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!key) return '';
+  if (key.includes('creche')) return 'creche';
+  if (key.includes('prenursery')) return 'prenursery1';
+  if (key.includes('nursery')) {
+    if (key.includes('nursery3')) return 'nursery3';
+    if (key.includes('nursery2')) return 'nursery2';
+    return 'nursery1';
+  }
+  const m = key.match(/year(\d+)/);
+  return m ? `year${Number(m[1])}` : key;
+}
+
+// ---------------------------------------------------------------------------
+// Grading
+// ---------------------------------------------------------------------------
+// "nursery" = Creche / Pre-Nursery / Nursery; "primary" = Year 1-6. Secondary
+// bands are retained so legacy Year 7+ rows still grade sensibly.
+const CLASS_LEVELS = new Set(['nursery', 'primary', 'secondary']);
+
+export function getClassLevelGroup(classNameOrLevel) {
+  const raw = String(classNameOrLevel || '').trim().toLowerCase();
+  if (CLASS_LEVELS.has(raw)) return raw;
+  const key = raw.replace(/[^a-z0-9]/g, '');
+  if (!key) return 'primary';
+  if (key.includes('creche') || key.includes('prenursery') || key.includes('nursery')) {
+    return 'nursery';
+  }
+  const m = key.match(/year(\d+)/);
+  if (m) return Number(m[1]) >= 7 ? 'secondary' : 'primary';
+  return 'primary';
+}
+
+// Grade a score that is already on the 100-point scale (or a percentage).
+export function determineGrade(score, classNameOrLevel) {
+  const total = Number(score);
+  const value = Number.isFinite(total) ? total : 0;
+  const level = getClassLevelGroup(classNameOrLevel);
+
+  if (level === 'nursery') {
+    // A = Distinction (90-100), B = Very Good (80-89),
+    // C = Good (60-79), D = Pass (50-59), E = Fail (0-49)
+    if (value >= 90) return 'A';
+    if (value >= 80) return 'B';
+    if (value >= 60) return 'C';
+    if (value >= 50) return 'D';
+    return 'E';
+  }
+
+  if (level === 'secondary') {
+    if (value >= 96) return 'A+';
+    if (value >= 86) return 'A';
+    if (value >= 80) return 'B+';
+    if (value >= 70) return 'B';
+    if (value >= 66) return 'C+';
+    if (value >= 56) return 'C';
+    if (value >= 46) return 'D';
+    return 'E';
+  }
+
+  // Primary (Year 1-6): A = 80-100 EXCELLENT, B+ = 70-79 V GOOD,
+  // B = 60-69 GOOD, C = 50-59 FAIR, D = 40-49 WEAK, E = 0-39 FAILED
+  if (value >= 80) return 'A';
+  if (value >= 70) return 'B+';
+  if (value >= 60) return 'B';
+  if (value >= 50) return 'C';
+  if (value >= 40) return 'D';
+  return 'E';
+}
+
+// Midterm scores are out of 30. Convert to a percentage so the same class
+// bands apply to both the 30-mark midterm and the 100-mark term result.
+export function calculateMidtermGrade(score, classNameOrLevel) {
+  const raw = Number(score);
+  const value = Number.isFinite(raw) ? raw : 0;
+  const percentage = Math.max(0, Math.min(100, (value / 30) * 100));
+  return determineGrade(percentage, classNameOrLevel);
+}
+
+// Exact remark printed for a grade in a class.
+export function getGradeRemark(grade, classNameOrLevel) {
+  const level = getClassLevelGroup(classNameOrLevel);
+  const remarks = GRADE_REMARKS_BY_LEVEL[level] || {};
+  return remarks[grade] || '';
+}
