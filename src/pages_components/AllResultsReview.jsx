@@ -66,10 +66,10 @@ const determineGrade = (total, classLevelGroup) => {
 };
 
 const calculateMidtermGrade = (score, classLevelGroup) => {
-  // Midterm scores are out of 30; grade them as a percentage so the same
+  // Midterm scores are out of 20; grade them as a percentage so the same
   // nursery/primary bands apply to midterms and full term results.
   const value = parseFloat(score) || 0;
-  const percentage = Math.max(0, Math.min(100, (value / 30) * 100));
+  const percentage = Math.max(0, Math.min(100, (value / 20) * 100));
   return determineGrade(percentage, classLevelGroup);
 };
 
@@ -81,7 +81,7 @@ const hasScore = (value) => {
 const entryHasScore = (entry, isMidterm) => {
   if (!entry) return false;
   if (isMidterm) return hasScore(entry.midtermScore) || hasScore(entry.test);
-  return hasScore(entry.test) || hasScore(entry.project) || hasScore(entry.examination);
+  return hasScore(entry.test) || hasScore(entry.midtermScore) || hasScore(entry.examination);
 };
 
 const num = (value) => {
@@ -197,7 +197,13 @@ function ResultCard({ entry, isMidterm, published }) {
         score = num(subject.midtermScore !== "" && subject.midtermScore != null ? subject.midtermScore : subject.test);
         grade = calculateMidtermGrade(score, classLevel);
       } else {
-        score = num(subject.total) || num(subject.test) + num(subject.project) + num(subject.examination);
+        // Show the same total the entry/report screens show: CA + Midterm +
+        // Exam. A stored total is only used for legacy rows with no components.
+        const hasComponents = [subject.test, subject.midtermScore, subject.examination]
+          .some((value) => value !== undefined && value !== null && String(value).trim() !== "");
+        score = hasComponents
+          ? num(subject.test) + num(subject.midtermScore) + num(subject.examination)
+          : num(subject.total);
         grade = determineGrade(score, classLevel);
       }
       return { name: prettySubject(normalizeSubjectName(subject.subjectName, entry.cls)), score, grade };
@@ -234,7 +240,7 @@ function ResultCard({ entry, isMidterm, published }) {
           {rows.view.map((subject, index) => (
             <div key={index} style={styles.row}>
               <span style={styles.subj} title={subject.name}>{subject.name}</span>
-              <span style={{ fontWeight: 600 }}>{isMidterm ? `${subject.score}/30` : `${subject.score}/100`}</span>
+              <span style={{ fontWeight: 600 }}>{isMidterm ? `${subject.score}/20` : `${subject.score}/100`}</span>
               <span style={{ minWidth: 30, textAlign: "right", fontWeight: 700 }}>{subject.grade}</span>
             </div>
           ))}

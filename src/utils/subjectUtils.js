@@ -349,7 +349,8 @@ const PRIMARY_SUBJECTS = [
   'Home Economics',
   'Verbal Reasoning',
   'Quantitative Reasoning',
-  'STEM/Coding'
+  'STEM/Coding',
+  'Abacus'
 ];
 
 export const schoolSubjects = {
@@ -463,12 +464,12 @@ export function determineGrade(score, classNameOrLevel) {
   return 'E';
 }
 
-// Midterm scores are out of 30. Convert to a percentage so the same class
-// bands apply to both the 30-mark midterm and the 100-mark term result.
+// Midterm scores are out of 20. Convert to a percentage so the same class
+// bands apply to both the 20-mark midterm and the 100-mark term result.
 export function calculateMidtermGrade(score, classNameOrLevel) {
   const raw = Number(score);
   const value = Number.isFinite(raw) ? raw : 0;
-  const percentage = Math.max(0, Math.min(100, (value / 30) * 100));
+  const percentage = Math.max(0, Math.min(100, (value / 20) * 100));
   return determineGrade(percentage, classNameOrLevel);
 }
 

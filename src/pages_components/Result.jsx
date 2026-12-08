@@ -103,14 +103,14 @@ const resultEntryHasScore = (entry, isMidterm) => {
     return Number.isFinite(parseFloat(s));
   };
   if (isMidterm) return filled(entry.midtermScore ?? entry.test);
-  return filled(entry.examination) || filled(entry.test) || filled(entry.project);
+  return filled(entry.examination) || filled(entry.test) || filled(entry.midtermScore);
 };
 
-// The school's marking scheme is a hard ceiling on every result cell: Test 30,
-// Project 10, Examination 60, mid-term score 30. A typed number used to be stored
-// exactly as entered, which is how one subject could end up holding more marks
-// than the column can take.
-const SCORE_MAX = { test: 30, project: 10, examination: 60, midtermScore: 30 };
+// The school's marking scheme is a hard ceiling on every result cell: CA 20,
+// Midterm Test 20, Examination 60. A typed number used to be stored exactly as
+// entered, which is how one subject could end up holding more marks than the
+// column can take.
+const SCORE_MAX = { test: 20, examination: 60, midtermScore: 20 };
 
 const clampScore = (key, value) => {
   const max = SCORE_MAX[key];
@@ -312,10 +312,10 @@ export default function Result() {
 
          subjects.forEach(sub => {
            if (exportType === 'midterm') {
-              subjectData[`${sub.subjectName} (Midterm)`] = sub.test || sub.ca1 || '-';
+              subjectData[`${sub.subjectName} (Midterm)`] = sub.midtermScore || sub.test || sub.ca1 || '-';
            } else {
-              subjectData[`${sub.subjectName} (Test)`] = sub.test || '-';
-              subjectData[`${sub.subjectName} (Project)`] = sub.project || '-';
+              subjectData[`${sub.subjectName} (CA)`] = sub.test || '-';
+              subjectData[`${sub.subjectName} (Midterm Test)`] = sub.midtermScore || '-';
               subjectData[`${sub.subjectName} (Exam)`] = sub.examination || sub.exam || '-';
               subjectData[`${sub.subjectName} (Total)`] = sub.total || '-';
               subjectData[`${sub.subjectName} (Grade)`] = sub.grade || '-';
@@ -331,7 +331,7 @@ export default function Result() {
            'Total Score': overall.overallTotal || '-',
            'Average/Grade': overall.overallGrade || '-',
            'Teacher Remark': overall.overallRemark || '-',
-           'Principal Remark': overall.overallPrincipalRemark || '-'
+           'Head of School Remark': overall.overallPrincipalRemark || '-'
          };
       });
 
@@ -839,11 +839,11 @@ export default function Result() {
 
               if (subject) {
                 // Determine if the remark is custom or auto by checking against predefined remarks
-                const totalScore = parseFloat(subject.test || 0) + 
-                  parseFloat(subject.project || 0) + 
+                const totalScore = parseFloat(subject.test || 0) +
+                  parseFloat(subject.midtermScore || 0) +
                   parseFloat(subject.examination || 0);
                 
-                // In midterm view the graded value is the midterm score (out of 30);
+                // In midterm view the graded value is the midterm score (out of 20);
                 // running it through the general 100-mark scale would turn a solid
                 // B+ midterm into an "E" remark, making pupils look like they fail.
                 const grade = purpose === "midterm"
@@ -861,9 +861,8 @@ export default function Result() {
                 
                 acc[subjectName] = {
                   test: subject.test || "",
-                  project: subject.project || "",
                   examination: subject.examination || "",
-                  midtermScore: subject.midtermScore || subject.test || "",
+                  midtermScore: subject.midtermScore || (purpose === "midterm" ? subject.test : "") || "",
                   remark: subject.remark || "",
                   useCustomRemark: isCustomRemark,
                   customRemark: isCustomRemark ? subject.remark : "",
@@ -872,7 +871,6 @@ export default function Result() {
                  // Default empty scores for new/missing subjects
                  acc[subjectName] = { 
                     test: "", 
-                    project: "", 
                     examination: "", 
                     midtermScore: "",
                     remark: "", 
@@ -911,8 +909,8 @@ export default function Result() {
                 currentSubjects.reduce((sum, subjectName) => {
                   const subject = termSpecificSubjects.find(s => s.subjectName === subjectName);
                   if (subject) {
-                    return sum + parseFloat(subject.test || 0) + 
-                      parseFloat(subject.project || 0) + 
+                    return sum + parseFloat(subject.test || 0) +
+                      parseFloat(subject.midtermScore || 0) +
                       parseFloat(subject.examination || 0);
                   }
                   return sum;
@@ -997,11 +995,11 @@ export default function Result() {
 
               if (subject) {
                 // Determine if the remark is custom or auto by checking against predefined remarks
-                const totalScore = parseFloat(subject.test || 0) + 
-                  parseFloat(subject.project || 0) + 
+                const totalScore = parseFloat(subject.test || 0) +
+                  parseFloat(subject.midtermScore || 0) +
                   parseFloat(subject.examination || 0);
                 
-                // In midterm view the graded value is the midterm score (out of 30);
+                // In midterm view the graded value is the midterm score (out of 20);
                 // running it through the general 100-mark scale would turn a solid
                 // B+ midterm into an "E" remark, making pupils look like they fail.
                 const grade = purpose === "midterm"
@@ -1019,19 +1017,17 @@ export default function Result() {
                 
                 acc[subjectName] = {
                   test: subject.test || "",
-                  project: subject.project || "",
                   examination: subject.examination || "",
                   remark: subject.remark || "",
                   useCustomRemark: isCustomRemark,
                   customRemark: isCustomRemark ? subject.remark : "",
-                  midtermScore: subject.midtermScore || subject.test || "",
+                  midtermScore: subject.midtermScore || (purpose === "midterm" ? subject.test : "") || "",
                   midtermGrade: subject.midtermGrade || "",
                 };
               } else {
                  // Default empty scores for new/missing subjects
                  acc[subjectName] = { 
                     test: "", 
-                    project: "", 
                     examination: "", 
                     remark: "", 
                     useCustomRemark: false, 
@@ -1071,8 +1067,8 @@ export default function Result() {
                 currentSubjects.reduce((sum, subjectName) => {
                   const subject = termSpecificSubjects.find(s => s.subjectName === subjectName);
                   if (subject) {
-                    return sum + parseFloat(subject.test || 0) + 
-                      parseFloat(subject.project || 0) + 
+                    return sum + parseFloat(subject.test || 0) +
+                      parseFloat(subject.midtermScore || 0) +
                       parseFloat(subject.examination || 0);
                   }
                   return sum;
@@ -1148,7 +1144,7 @@ export default function Result() {
     
     const newScores = newSubjects.reduce((acc, subject) => {
       // Use same structure for all class levels
-      acc[subject] = { test: "", project: "", examination: "", remark: "", useCustomRemark: false, customRemark: "", midtermScore: "", midtermGrade: "" };
+      acc[subject] = { test: "", examination: "", remark: "", useCustomRemark: false, customRemark: "", midtermScore: "", midtermGrade: "" };
       return acc;
     }, {});
     
@@ -1264,19 +1260,19 @@ export default function Result() {
   const cbtFieldOfEntry = (entry) => {
     if (!entry) return null;
     const section = entry.cbt && entry.cbt.section;
-    if (section === "test" || section === "midterm") return "test";
+    if (section === "midterm") return "midtermScore";
+    if (section === "test") return "test";
     if (section === "examination" || section === "exam") return "examination";
-    return purpose === "midterm" ? "test" : "examination";
+    return purpose === "midterm" ? "midtermScore" : "examination";
   };
   // Is this (subject, key) cell a CBT-auto-filled score this staff member may
-  // not edit? The single midterm cell ("midtermScore") maps to the stored test
-  // field, so it is the locked one when the exam filled test.
+  // not edit? The midterm paper fills the midtermScore cell; the exam fills
+  // examination. Legacy papers recorded under "test" still lock the CA cell.
   const isCbtLockedCell = (subject, key) => {
     if (scope?.canEditCbtScores) return false;
     const entry = storedCbtEntryFor(subject);
     if (!entry) return false;
-    const effKey = key === "midtermScore" ? "test" : key;
-    return effKey === cbtFieldOfEntry(entry);
+    return key === cbtFieldOfEntry(entry);
   };
 
   // Props for a score cell: the allowed maximum plus the warning styling that
@@ -1306,11 +1302,11 @@ export default function Result() {
     };
   };
   const calculateTotal = (subjectScores, classLevelGroup) => {
-    // For all classes including early years: Test + Project + Examination = Total
-    const test = parseFloat(subjectScores.test || 0);
-    const project = parseFloat(subjectScores.project || 0);
+    // CA (20) + Midterm Test (20) + Examination (60) = Total (100)
+    const ca = parseFloat(subjectScores.test || 0);
+    const midterm = parseFloat(subjectScores.midtermScore || 0);
     const examination = parseFloat(subjectScores.examination || 0);
-    return test + project + examination;
+    return ca + midterm + examination;
   }
   const determineGrade = (total, classLevelGroup) => {
     const value = parseFloat(total) || 0;
@@ -1348,15 +1344,15 @@ export default function Result() {
   }
 
   const calculateMidtermGrade = (score, classLevelGroup) => {
-    // Midterm scores are out of 30; grade them as a percentage so the same
+    // Midterm scores are out of 20; grade them as a percentage so the same
     // nursery/primary bands apply to midterms and full term results.
     const value = parseFloat(score) || 0;
-    const percentage = Math.max(0, Math.min(100, (value / 30) * 100));
+    const percentage = Math.max(0, Math.min(100, (value / 20) * 100));
     return determineGrade(percentage, classLevelGroup || getClassLevelGroup(studentClassFilter));
   };
 
   // Aggregates used when VIEWING midterm results: the sum of the per-subject
-  // midterm scores (30 marks each) and that average on the midterm scale.
+  // midterm scores (20 marks each) and that average on the midterm scale.
   // Kept separate from calculateOverallTotal/Grade, which the general-exam
   // upload relies on, so the stored overall1st/2nd/3rd general aggregates
   // (and the general view of them) stay untouched.
@@ -1393,12 +1389,12 @@ export default function Result() {
     return determineGrade(average, classLevelGroup);
   }
   const overallRemark = (studentClass) => {
-    const grade = calculateOverallGrade(studentClass);
+    const grade = purpose === "midterm" ? midtermOverallGrade() : calculateOverallGrade(studentClass);
     return getGradeRemark(grade, studentClass);
   }
   
   const overallPrincipalRemark = (studentClass) => {
-    const grade = calculateOverallGrade(studentClass);
+    const grade = purpose === "midterm" ? midtermOverallGrade() : calculateOverallGrade(studentClass);
     return getGradeRemark(grade, studentClass);
   }
 
@@ -1533,25 +1529,28 @@ export default function Result() {
       if (purpose === "midterm") {
           const midtermScore = subjectScores.midtermScore ?? "";
           const midtermGrade = calculateMidtermGrade(midtermScore, classLevelGroup);
+          // A midterm entry is standalone: the 20-mark test is mirrored into
+          // the legacy test column and the total, while CA/exam stay at zero
+          // until the full-term result is entered.
           return {
             subjectName: subject,
-            test: midtermScore, // Map midterm score to test field for compatibility
+            test: midtermScore,
             project: "0",
             examination: "0",
-            total: midtermScore, // Total is just the score for now
+            total: midtermScore,
             grade: midtermGrade,
             remark: remarkToSave,
             midtermScore: midtermScore,
             midtermGrade: midtermGrade
           };
       } else {
-          // For all classes, we save test, project, examination with calculated total and grade
+          // For all classes, we save CA, midterm test and examination with the calculated total and grade
           const total = calculateTotal(subjectScores, classLevelGroup);
           
           return {
             subjectName: subject,
             test: subjectScores.test ?? "0",
-            project: subjectScores.project ?? "0",
+            project: "0", // removed from the marking scheme
             examination: subjectScores.examination ?? "0",
             total: total,
             grade: determineGrade(total, classLevelGroup),
@@ -1632,7 +1631,7 @@ export default function Result() {
       overallRemarkToSave = overallRemark(studentClass);
     }
     
-    // Determine which principal remark to save based on user selection
+    // Determine which Head of School remark to save based on user selection
     let overallPrincipalRemarkToSave = "";
     if (scores.useCustomPrincipalRemark) {
       overallPrincipalRemarkToSave = scores.customPrincipalRemark || "";
@@ -1641,8 +1640,8 @@ export default function Result() {
     }
     
     const termOverallToUpload = {
-      overallTotal: calculateOverallTotal(studentClass),
-      overallGrade: calculateOverallGrade(studentClass),
+      overallTotal: purpose === "midterm" ? midtermOverallTotal() : calculateOverallTotal(studentClass),
+      overallGrade: purpose === "midterm" ? midtermOverallGrade() : calculateOverallGrade(studentClass),
       overallRemark: overallRemarkToSave,
       overallPrincipalRemark: overallPrincipalRemarkToSave,
       daysPresent: scores["daysPresent"]?.value || "0",
@@ -1722,7 +1721,7 @@ export default function Result() {
           if (purpose === "midterm") {
              return `${s.subjectName}: Midterm=${s.midtermScore || '-'}`;
           } else {
-             return `${s.subjectName}: Test=${s.test||'-'}, Proj=${s.project||'-'}, Exam=${s.examination||'-'}, Total=${s.total}, Grade=${s.grade}`;
+             return `${s.subjectName}: CA=${s.test||'-'}, Midterm=${s.midtermScore||'-'}, Exam=${s.examination||'-'}, Total=${s.total}, Grade=${s.grade}`;
           }
         }).join('\n');
 
@@ -1784,7 +1783,7 @@ ${detailedScores}`;
           if (purpose === "midterm") {
              return `${s.subjectName}: Midterm=${s.midtermScore || '-'}`;
           } else {
-             return `${s.subjectName}: Test=${s.test||'-'}, Proj=${s.project||'-'}, Exam=${s.examination||'-'}, Total=${s.total}, Grade=${s.grade}`;
+             return `${s.subjectName}: CA=${s.test||'-'}, Midterm=${s.midtermScore||'-'}, Exam=${s.examination||'-'}, Total=${s.total}, Grade=${s.grade}`;
           }
         }).join('\n');
 
@@ -2158,15 +2157,15 @@ ${detailedScores}`;
               <th>Subject</th>
               {purpose === "midterm" ? (
                 <>
-                  <th>Midterm Score (30)</th>
+                  <th>Midterm Test (20)</th>
                   <th>Grade</th>
                   <th>Teacher&apos;s Remark</th>
                 </>
               ) : (
                 <>
-                  <th>Test</th>
-                  <th>Project</th>
-                  <th>Examination</th>
+                  <th>CA (20)</th>
+                  <th>Midterm Test (20)</th>
+                  <th>Examination (60)</th>
                   <th>Total (100)</th>
                   <th>Grade</th>
                   <th>Teacher&apos;s Remark</th>
@@ -2186,7 +2185,7 @@ ${detailedScores}`;
                       <input
                         type="number"
                         className="form-control"
-                        placeholder="Score (30)"
+                        placeholder="Score (20)"
                         {...scoreCellProps(subject, "midtermScore")}
                         value={scores[subject]?.midtermScore ?? ""}
                         onChange={(e) =>
@@ -2252,7 +2251,7 @@ ${detailedScores}`;
                       <input
                         type="number"
                         className="form-control"
-                        placeholder="Test (30)"
+                        placeholder="CA (20)"
                         {...scoreCellProps(subject, "test")}
                         value={scores[subject]?.test ?? ""}
                         onChange={(e) =>
@@ -2264,11 +2263,11 @@ ${detailedScores}`;
                       <input
                         type="number"
                         className="form-control"
-                        placeholder="Project (10)"
-                        {...scoreCellProps(subject, "project")}
-                        value={scores[subject]?.project ?? ""}
+                        placeholder="Midterm Test (20)"
+                        {...scoreCellProps(subject, "midtermScore")}
+                        value={scores[subject]?.midtermScore ?? ""}
                         onChange={(e) =>
-                          handleInputChange(subject, "project", e.target.value)
+                          handleInputChange(subject, "midtermScore", e.target.value)
                         }
                       />
                     </td>
@@ -2415,10 +2414,10 @@ ${detailedScores}`;
     )}
   </div>
   
-  {/* Principal's Remark Section */}
+  {/* Head of School's Remark Section */}
   <div className="res-remark">
-    <h5>Principal&apos;s Remark</h5>
-    {/* Radio buttons to choose between auto-generated and custom principal remark */}
+    <h5>Head of School&apos;s Remark</h5>
+    {/* Radio buttons to choose between auto-generated and custom Head of School remark */}
     <div className="d-flex gap-3">
       <div className="form-check">
         <input
@@ -2448,17 +2447,17 @@ ${detailedScores}`;
       </div>
     </div>
     
-    {/* Show auto-generated principal remark when auto is selected */}
+    {/* Show auto-generated Head of School remark when auto is selected */}
     {!scores?.useCustomPrincipalRemark && (
-      <p className="res-auto-remark">Auto Principal&apos;s Remark: {scores?.overallPrincipalRemarkFromDb || overallPrincipalRemark(studentClassFilter)}</p>
+      <p className="res-auto-remark">Auto Head of School&apos;s Remark: {scores?.overallPrincipalRemarkFromDb || overallPrincipalRemark(studentClassFilter)}</p>
     )}
     
-    {/* Show custom principal remark input when custom is selected */}
+    {/* Show custom Head of School remark input when custom is selected */}
     {scores?.useCustomPrincipalRemark && (
       <input
         type="text"
         className="form-control"
-        placeholder="Enter custom principal remark"
+        placeholder="Enter custom Head of School remark"
         value={scores?.customPrincipalRemark || ""}
         onChange={(e) =>
           handleInputChange("customPrincipalRemark", "", e.target.value)
@@ -2654,11 +2653,11 @@ const PreviewResultComponent = ({ studentName, studentClass, term, subjects, sco
   const classLevelGroup = getClassLevelGroup(studentClass.toLowerCase());
 
   const calculateTotal = (subjectScores, classLevelGroup) => {
-    // For all classes: Test + Project + Examination = Total
-    const test = parseFloat(subjectScores.test || 0);
-    const project = parseFloat(subjectScores.project || 0);
+    // CA (20) + Midterm Test (20) + Examination (60) = Total (100)
+    const ca = parseFloat(subjectScores.test || 0);
+    const midterm = parseFloat(subjectScores.midtermScore || 0);
     const examination = parseFloat(subjectScores.examination || 0);
-    return test + project + examination;
+    return ca + midterm + examination;
   };
   const determineGrade = (total, classLevelGroup) => {
     const value = parseFloat(total) || 0;
@@ -2692,10 +2691,10 @@ const PreviewResultComponent = ({ studentName, studentClass, term, subjects, sco
   };
 
   const calculateMidtermGrade = (score, classLevelGroup) => {
-    // Midterm scores are out of 30; grade them as a percentage so the same
+    // Midterm scores are out of 20; grade them as a percentage so the same
     // nursery/primary bands apply to midterms and full term results.
     const value = parseFloat(score) || 0;
-    const percentage = Math.max(0, Math.min(100, (value / 30) * 100));
+    const percentage = Math.max(0, Math.min(100, (value / 20) * 100));
     return determineGrade(percentage, classLevelGroup);
   };
 
@@ -2707,7 +2706,7 @@ const PreviewResultComponent = ({ studentName, studentClass, term, subjects, sco
     }
     return (
       subjectScores.test !== undefined &&
-      subjectScores.project !== undefined &&
+      subjectScores.midtermScore !== undefined &&
       subjectScores.examination !== undefined
     );
   });
@@ -2722,9 +2721,9 @@ const PreviewResultComponent = ({ studentName, studentClass, term, subjects, sco
     const average = validSubjects.length > 0 ? overallTotal / validSubjects.length : 0;
     return determineGrade(average, classLevelGroup);
   };
-  // Midterm preview aggregates the per-subject midterm scores (out of 30
+  // Midterm preview aggregates the per-subject midterm scores (out of 20
   // each) and grades them on the midterm scale — the general
-  // test+project+examination total must never be used for a midterm view.
+  // CA+midterm+examination total must never be used for a midterm view.
   const midtermOverallTotal = () =>
     validSubjects.reduce((sum, subject) => {
       const s = scores[subject] || {};
@@ -2752,15 +2751,15 @@ const PreviewResultComponent = ({ studentName, studentClass, term, subjects, sco
             <th>Subject</th>
             {purpose === "midterm" ? (
               <>
-                <th>Midterm Score (30)</th>
+                <th>Midterm Test (20)</th>
                 <th>Grade</th>
                 <th>Remark</th>
               </>
             ) : (
               <>
-                <th>Test</th>
-                <th>Project</th>
-                <th>Examination</th>
+                <th>CA (20)</th>
+                <th>Midterm Test (20)</th>
+                <th>Examination (60)</th>
                 <th>Total (100)</th>
                 <th>Grade</th>
                 <th>Teacher&apos;s Remark</th>
@@ -2785,7 +2784,7 @@ const PreviewResultComponent = ({ studentName, studentClass, term, subjects, sco
                 ) : (
                   <>
                     <td>{subjScore.test || "0"}</td>
-                    <td>{subjScore.project || "0"}</td>
+                    <td>{subjScore.midtermScore || "0"}</td>
                     <td>{subjScore.examination || "0"}</td>
                     <td><strong>{total}</strong></td>
                     <td>{grade}</td>
@@ -2799,7 +2798,7 @@ const PreviewResultComponent = ({ studentName, studentClass, term, subjects, sco
       </table>
       <div className="res-pv-foot">
         <p className="line">
-          {purpose === "midterm" ? "Midterm Total (30 per subject): " : "Overall Total: "}
+          {purpose === "midterm" ? "Midterm Total (20 per subject): " : "Overall Total: "}
           {purpose === "midterm" ? midtermOverallTotal() : calculateOverallTotal()}
         </p>
         <p className="line">
@@ -2808,7 +2807,7 @@ const PreviewResultComponent = ({ studentName, studentClass, term, subjects, sco
             : "N/A"}
         </p>
         <p className="line" style={{ marginTop: "12px" }}>
-          Principal&apos;s Comment: {useCustomPrincipalRemark ? (customPrincipalRemark || "N/A") : (overallPrincipalRemark ? overallPrincipalRemark(studentClass) : "N/A")}
+          Head of School&apos;s Remark: {useCustomPrincipalRemark ? (customPrincipalRemark || "N/A") : (overallPrincipalRemark ? overallPrincipalRemark(studentClass) : "N/A")}
         </p>
       </div>
     </div>
