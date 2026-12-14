@@ -9,7 +9,7 @@ import Form from 'react-bootstrap/Form';
 import Modal from 'react-bootstrap/Modal';
 import { sendEmailNotification } from '../api/emailNotificationService';
 import { logAction } from '../api/auditLog';
-import { schoolSubjects, subjectsForClass } from '../utils/subjectUtils';
+import { getScoreScheme, schoolSubjects, subjectsForClass } from '../utils/subjectUtils';
 import { normCls, normSub } from '../utils/scope.js';
 import { ownedByMe, assertOwnership, withAuthor } from '../utils/ownership.js';
 import {
@@ -693,6 +693,11 @@ Class: ${questionData.class}`;
 
   const handleSaveEditQuestion = async () => {
     try {
+      // Same nursery guard as creation — a midterm paper would never be used.
+      if (newPurpose === 'midterm' && !getScoreScheme(newClass).hasMidterm) {
+        toast.error('Nursery classes do not sit a midterm test. Set the purpose to Exam instead.');
+        return;
+      }
       setButtonText('Loading...');
       let imageUrl = newImage;
       if (imageFile) {
@@ -828,6 +833,12 @@ ${questionsList}`;
 
   const handleSaveQuestion = async () => {
     try {
+      // Nursery classes have no midterm test; their only paper is the 100-mark
+      // examination that feeds the full-term result.
+      if (newPurpose === 'midterm' && !getScoreScheme(newClass).hasMidterm) {
+        toast.error('Nursery classes do not sit a midterm test. Set the purpose to Exam instead.');
+        return;
+      }
       setButtonText('Saving...');
       
       // Determine target table based on session type
@@ -1504,7 +1515,9 @@ ${questionsList}`;
                 
               >
                 <option value="practice">Practice</option>
-                <option value="midterm">Midterm</option>
+                <option value="midterm" disabled={!getScoreScheme(newClass).hasMidterm}>
+                  Midterm{!getScoreScheme(newClass).hasMidterm ? ' (not used in nursery)' : ''}
+                </option>
                 <option value="exam">Exam</option>
               </Form.Select>
             </Form.Group>

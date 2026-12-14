@@ -3,7 +3,7 @@ import { useSearchParams } from "next/navigation";
 import { supabase } from "../supabaseClient.js";
 import { ToastContainer, toast } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
-import { abbreviateSubject, getGradeRemark, getStandardRemarks, normalizeSubjectName, subjectsForClass } from '../utils/subjectUtils';
+import { abbreviateSubject, computeSubjectTotal, getGradeRemark, getScoreScheme, getStandardRemarks, normalizeSubjectName, scoreMaxFor, subjectsForClass } from '../utils/subjectUtils';
 import { useStaff } from "../components/StaffShell.jsx";
 import { normCls, normSub, resultSubjectGuard, whereClassIn } from "../utils/scope.js";
 import AllResultsReview from './AllResultsReview.jsx';
@@ -106,15 +106,16 @@ const resultEntryHasScore = (entry, isMidterm) => {
   return filled(entry.examination) || filled(entry.test) || filled(entry.midtermScore);
 };
 
-// The school's marking scheme is a hard ceiling on every result cell: CA 20,
-// Midterm Test 20, Examination 60. A typed number used to be stored exactly as
-// entered, which is how one subject could end up holding more marks than the
-// column can take.
-const SCORE_MAX = { test: 20, examination: 60, midtermScore: 20 };
+// The marking scheme is a hard ceiling on every result cell. Nursery classes
+// have a single 100-mark examination (no CA, no midterm); every other class is
+// CA 20 + Midterm Test 20 + Examination 60. A typed number used to be stored
+// exactly as entered, which is how one subject could end up holding more marks
+// than the column can take.
+const SCORE_FIELDS = new Set(["test", "midtermScore", "examination"]);
 
-const clampScore = (key, value) => {
-  const max = SCORE_MAX[key];
-  if (max === undefined) return { value, clamped: false };
+const clampScore = (key, value, classNameOrLevel) => {
+  if (!SCORE_FIELDS.has(key)) return { value, clamped: false };
+  const max = scoreMaxFor(classNameOrLevel, key);
   const num = parseFloat(value);
   if (!Number.isFinite(num)) return { value, clamped: false };   // empty / partial input
   if (num < 0) return { value: "0", clamped: true };
@@ -313,6 +314,11 @@ export default function Result() {
          subjects.forEach(sub => {
            if (exportType === 'midterm') {
               subjectData[`${sub.subjectName} (Midterm)`] = sub.midtermScore || sub.test || sub.ca1 || '-';
+           } else if (!getScoreScheme(record.studentClass).hasCA) {
+              // Nursery: one 100-mark examination, no CA/midterm columns.
+              subjectData[`${sub.subjectName} (Exam)`] = sub.examination || sub.exam || '-';
+              subjectData[`${sub.subjectName} (Total)`] = computeSubjectTotal(sub, record.studentClass);
+              subjectData[`${sub.subjectName} (Grade)`] = sub.grade || '-';
            } else {
               subjectData[`${sub.subjectName} (CA)`] = sub.test || '-';
               subjectData[`${sub.subjectName} (Midterm Test)`] = sub.midtermScore || '-';
@@ -322,14 +328,24 @@ export default function Result() {
            }
          });
 
+         // Nursery has only the 100-mark examination, so a stored overall from
+         // before this scheme could still include CA/midterm. Recompute it from
+         // the examination column instead of exporting a stale total.
+         const isNurseryExport = exportType !== 'midterm' && !getScoreScheme(record.studentClass).hasCA;
+         const nurseryTotal = isNurseryExport
+           ? subjects.reduce((sum, sub) => sum + computeSubjectTotal(sub, record.studentClass), 0)
+           : null;
+
          return {
            'Student Name': record.studentName,
            'Class': record.studentClass,
            'Term': exportTerm,
            'Type': exportType,
            ...subjectData,
-           'Total Score': overall.overallTotal || '-',
-           'Average/Grade': overall.overallGrade || '-',
+           'Total Score': isNurseryExport ? nurseryTotal : (overall.overallTotal || '-'),
+           'Average/Grade': isNurseryExport
+             ? determineGrade(subjects.length ? nurseryTotal / subjects.length : 0, record.studentClass)
+             : (overall.overallGrade || '-'),
            'Teacher Remark': overall.overallRemark || '-',
            'Head of School Remark': overall.overallPrincipalRemark || '-'
          };
@@ -839,9 +855,7 @@ export default function Result() {
 
               if (subject) {
                 // Determine if the remark is custom or auto by checking against predefined remarks
-                const totalScore = parseFloat(subject.test || 0) +
-                  parseFloat(subject.midtermScore || 0) +
-                  parseFloat(subject.examination || 0);
+                const totalScore = computeSubjectTotal(subject, studentClass);
                 
                 // In midterm view the graded value is the midterm score (out of 20);
                 // running it through the general 100-mark scale would turn a solid
@@ -909,9 +923,7 @@ export default function Result() {
                 currentSubjects.reduce((sum, subjectName) => {
                   const subject = termSpecificSubjects.find(s => s.subjectName === subjectName);
                   if (subject) {
-                    return sum + parseFloat(subject.test || 0) +
-                      parseFloat(subject.midtermScore || 0) +
-                      parseFloat(subject.examination || 0);
+                    return sum + computeSubjectTotal(subject, studentClass);
                   }
                   return sum;
                 }, 0) / currentSubjects.length,
@@ -995,9 +1007,7 @@ export default function Result() {
 
               if (subject) {
                 // Determine if the remark is custom or auto by checking against predefined remarks
-                const totalScore = parseFloat(subject.test || 0) +
-                  parseFloat(subject.midtermScore || 0) +
-                  parseFloat(subject.examination || 0);
+                const totalScore = computeSubjectTotal(subject, studentClass);
                 
                 // In midterm view the graded value is the midterm score (out of 20);
                 // running it through the general 100-mark scale would turn a solid
@@ -1067,9 +1077,7 @@ export default function Result() {
                 currentSubjects.reduce((sum, subjectName) => {
                   const subject = termSpecificSubjects.find(s => s.subjectName === subjectName);
                   if (subject) {
-                    return sum + parseFloat(subject.test || 0) +
-                      parseFloat(subject.midtermScore || 0) +
-                      parseFloat(subject.examination || 0);
+                    return sum + computeSubjectTotal(subject, studentClass);
                   }
                   return sum;
                 }, 0) / currentSubjects.length,
@@ -1200,7 +1208,7 @@ export default function Result() {
   const handleInputChange = (field, key, value) => {
     // Cap the score fields at the marks they can hold, and remember which cell was
     // capped so the teacher can see why the number changed under the cursor
-    const capped = clampScore(key, value);
+    const capped = clampScore(key, value, studentClassFilter);
     setClampedCells((prev) => {
       const cellKey = `${field}::${key}`;
       if (!capped.clamped) {
@@ -1209,7 +1217,7 @@ export default function Result() {
         delete cleared[cellKey];
         return cleared;
       }
-      return { ...prev, [cellKey]: SCORE_MAX[key] };
+      return { ...prev, [cellKey]: scoreMaxFor(studentClassFilter, key) };
     });
 
     setScores((prevScores) => {
@@ -1279,7 +1287,7 @@ export default function Result() {
   // stays on the input until the teacher edits it again. A locked CBT cell is
   // rendered read-only/disabled ahead of the cap styling.
   const scoreCellProps = (subject, key) => {
-    const max = SCORE_MAX[key];
+    const max = scoreMaxFor(studentClassFilter, key);
     const cappedAt = clampedCells[`${subject}::${key}`];
     const cbtLocked = isCbtLockedCell(subject, key);
     return {
@@ -1302,11 +1310,8 @@ export default function Result() {
     };
   };
   const calculateTotal = (subjectScores, classLevelGroup) => {
-    // CA (20) + Midterm Test (20) + Examination (60) = Total (100)
-    const ca = parseFloat(subjectScores.test || 0);
-    const midterm = parseFloat(subjectScores.midtermScore || 0);
-    const examination = parseFloat(subjectScores.examination || 0);
-    return ca + midterm + examination;
+    // Nursery = the 100-mark examination alone; other classes add CA + midterm.
+    return computeSubjectTotal(subjectScores, classLevelGroup);
   }
   const determineGrade = (total, classLevelGroup) => {
     const value = parseFloat(total) || 0;
@@ -1495,6 +1500,14 @@ export default function Result() {
     // Use the class from studentIdMap for consistency with database
     const studentClass = studentInfo.class || studentClassFilter;
 
+    // Nursery classes sit one 100-mark examination only — there is no midterm
+    // test to record for them.
+    if (purpose === "midterm" && !getScoreScheme(studentClass).hasMidterm) {
+      toast.error("Nursery classes do not sit a midterm test. Enter the 100-mark examination under Full Term.");
+      setIsUploading(false);
+      return;
+    }
+
     // Fetch the token for the selected student and class
     const token = await fetchStudentToken(selectedStudent, studentClass);
     if (!token) {
@@ -1544,19 +1557,22 @@ export default function Result() {
             midtermGrade: midtermGrade
           };
       } else {
-          // For all classes, we save CA, midterm test and examination with the calculated total and grade
+          // Primary/secondary save CA, midterm test and examination. Nursery
+          // saves the 100-mark examination alone, so any stale CA/midterm is
+          // cleared instead of being added to the total.
+          const isNurseryClass = !getScoreScheme(studentClass).hasCA;
           const total = calculateTotal(subjectScores, classLevelGroup);
           
           return {
             subjectName: subject,
-            test: subjectScores.test ?? "0",
+            test: isNurseryClass ? "0" : (subjectScores.test ?? "0"),
             project: "0", // removed from the marking scheme
             examination: subjectScores.examination ?? "0",
             total: total,
             grade: determineGrade(total, classLevelGroup),
             remark: remarkToSave,
-            midtermScore: subjectScores.midtermScore ?? "", // Keep existing if needed
-            midtermGrade: calculateMidtermGrade(subjectScores.midtermScore, classLevelGroup) // Keep existing if needed
+            midtermScore: isNurseryClass ? "" : (subjectScores.midtermScore ?? ""), // Keep existing if needed
+            midtermGrade: isNurseryClass ? "" : calculateMidtermGrade(subjectScores.midtermScore, classLevelGroup) // Keep existing if needed
           };
       }
     });
@@ -1717,9 +1733,12 @@ export default function Result() {
         const emailSubject = 'Student Result Updated';
         const currentUserEmail = getCurrentUserEmail();
         
+        const nurseryScheme = !getScoreScheme(studentClass).hasCA;
         const detailedScores = termSubjectsToUpload.map(s => {
           if (purpose === "midterm") {
              return `${s.subjectName}: Midterm=${s.midtermScore || '-'}`;
+          } else if (nurseryScheme) {
+             return `${s.subjectName}: Exam=${s.examination||'-'}, Total=${s.total}, Grade=${s.grade}`;
           } else {
              return `${s.subjectName}: CA=${s.test||'-'}, Midterm=${s.midtermScore||'-'}, Exam=${s.examination||'-'}, Total=${s.total}, Grade=${s.grade}`;
           }
@@ -1779,9 +1798,12 @@ ${detailedScores}`;
         const emailSubject = 'New Student Result Uploaded';
         const currentUserEmail = getCurrentUserEmail();
         
+        const nurseryScheme = !getScoreScheme(studentClass).hasCA;
         const detailedScores = termSubjectsToUpload.map(s => {
           if (purpose === "midterm") {
              return `${s.subjectName}: Midterm=${s.midtermScore || '-'}`;
+          } else if (nurseryScheme) {
+             return `${s.subjectName}: Exam=${s.examination||'-'}, Total=${s.total}, Grade=${s.grade}`;
           } else {
              return `${s.subjectName}: CA=${s.test||'-'}, Midterm=${s.midtermScore||'-'}, Exam=${s.examination||'-'}, Total=${s.total}, Grade=${s.grade}`;
           }
@@ -1943,6 +1965,8 @@ ${detailedScores}`;
                 type="button"
                 className={`res-seg-btn${purpose === "midterm" ? " active" : ""}`}
                 onClick={() => setPurpose("midterm")}
+                disabled={!getScoreScheme(studentClassFilter).hasMidterm}
+                title={!getScoreScheme(studentClassFilter).hasMidterm ? "Nursery classes do not sit a midterm test" : undefined}
               >
                 Midterm
               </button>
@@ -2151,6 +2175,12 @@ ${detailedScores}`;
             <span className="res-card-sub">{selectedStudent ? selectedStudent : "Select a student to enter scores"}</span>
           </div>
           <div className="res-tablewrap">
+        {purpose === "midterm" && !getScoreScheme(studentClassFilter).hasMidterm ? (
+          <div className="res-empty" style={{ padding: "28px 18px", lineHeight: 1.6 }}>
+            Nursery classes do not sit a midterm test. Switch to <strong>Full Term</strong> and enter the
+            100-mark examination for each subject.
+          </div>
+        ) : (
         <table className="table res-table">
           <thead>
             <tr>
@@ -2163,9 +2193,13 @@ ${detailedScores}`;
                 </>
               ) : (
                 <>
-                  <th>CA (20)</th>
-                  <th>Midterm Test (20)</th>
-                  <th>Examination (60)</th>
+                  {getScoreScheme(studentClassFilter).hasCA && (
+                    <>
+                      <th>CA (20)</th>
+                      <th>Midterm Test (20)</th>
+                    </>
+                  )}
+                  <th>Examination ({getScoreScheme(studentClassFilter).hasCA ? 60 : 100})</th>
                   <th>Total (100)</th>
                   <th>Grade</th>
                   <th>Teacher&apos;s Remark</th>
@@ -2247,35 +2281,39 @@ ${detailedScores}`;
                   </>
                 ) : (
                   <>
+                    {getScoreScheme(studentClassFilter).hasCA && (
+                      <>
+                        <td>
+                          <input
+                            type="number"
+                            className="form-control"
+                            placeholder="CA (20)"
+                            {...scoreCellProps(subject, "test")}
+                            value={scores[subject]?.test ?? ""}
+                            onChange={(e) =>
+                              handleInputChange(subject, "test", e.target.value)
+                            }
+                          />
+                        </td>
+                        <td>
+                          <input
+                            type="number"
+                            className="form-control"
+                            placeholder="Midterm Test (20)"
+                            {...scoreCellProps(subject, "midtermScore")}
+                            value={scores[subject]?.midtermScore ?? ""}
+                            onChange={(e) =>
+                              handleInputChange(subject, "midtermScore", e.target.value)
+                            }
+                          />
+                        </td>
+                      </>
+                    )}
                     <td>
                       <input
                         type="number"
                         className="form-control"
-                        placeholder="CA (20)"
-                        {...scoreCellProps(subject, "test")}
-                        value={scores[subject]?.test ?? ""}
-                        onChange={(e) =>
-                          handleInputChange(subject, "test", e.target.value)
-                        }
-                      />
-                    </td>
-                    <td>
-                      <input
-                        type="number"
-                        className="form-control"
-                        placeholder="Midterm Test (20)"
-                        {...scoreCellProps(subject, "midtermScore")}
-                        value={scores[subject]?.midtermScore ?? ""}
-                        onChange={(e) =>
-                          handleInputChange(subject, "midtermScore", e.target.value)
-                        }
-                      />
-                    </td>
-                    <td>
-                      <input
-                        type="number"
-                        className="form-control"
-                        placeholder="Examination (60)"
+                        placeholder={`Examination (${getScoreScheme(studentClassFilter).hasCA ? 60 : 100})`}
                         {...scoreCellProps(subject, "examination")}
                         value={scores[subject]?.examination ?? ""}
                         onChange={(e) =>
@@ -2345,6 +2383,7 @@ ${detailedScores}`;
             ))}
           </tbody>
         </table>
+        )}
           </div>
           {subjects.length === 0 && (
             <div className="res-empty">
@@ -2360,7 +2399,7 @@ ${detailedScores}`;
         <div className="res-card res-overall mt-4">
           <div className="res-card-head"><RiAwardLine /> Overall Summary</div>
           <div className="res-overall-tops">
-            <div className="res-statbox"><span className="k">Overall Total</span><span className="v">{purpose === "midterm" ? midtermOverallTotal() : (scores?.overallTotalFromDb || calculateOverallTotal(studentClassFilter))}</span></div>
+            <div className="res-statbox"><span className="k">Overall Total</span><span className="v">{purpose === "midterm" ? midtermOverallTotal() : (!getScoreScheme(studentClassFilter).hasCA ? calculateOverallTotal(studentClassFilter) : (scores?.overallTotalFromDb || calculateOverallTotal(studentClassFilter)))}</span></div>
             <div className="res-statbox"><span className="k">Overall Grade</span><span className="v">{purpose === "midterm" ? midtermOverallGrade() : (scores?.overallGradeFromDb || calculateOverallGrade(studentClassFilter))}</span></div>
           </div>
           <div className="res-remark">
@@ -2651,13 +2690,11 @@ ${detailedScores}`;
 const PreviewResultComponent = ({ studentName, studentClass, term, subjects, scores, overallPrincipalRemark, useCustomPrincipalRemark, customPrincipalRemark, purpose }) => {
   // grading scale comes from the shared getClassLevelGroup (numeric year check)
   const classLevelGroup = getClassLevelGroup(studentClass.toLowerCase());
+  const isNurseryClass = classLevelGroup === "nursery";
 
   const calculateTotal = (subjectScores, classLevelGroup) => {
-    // CA (20) + Midterm Test (20) + Examination (60) = Total (100)
-    const ca = parseFloat(subjectScores.test || 0);
-    const midterm = parseFloat(subjectScores.midtermScore || 0);
-    const examination = parseFloat(subjectScores.examination || 0);
-    return ca + midterm + examination;
+    // Nursery = the 100-mark examination alone; other classes add CA + midterm.
+    return computeSubjectTotal(subjectScores, classLevelGroup);
   };
   const determineGrade = (total, classLevelGroup) => {
     const value = parseFloat(total) || 0;
@@ -2745,6 +2782,12 @@ const PreviewResultComponent = ({ studentName, studentClass, term, subjects, sco
         <span><strong>Class:</strong> {studentClass}</span>
         <span><strong>Term:</strong> {term}</span>
       </div>
+      {purpose === "midterm" && isNurseryClass ? (
+        <p style={{ padding: "18px 0", lineHeight: 1.6 }}>
+          Nursery classes do not sit a midterm test. Switch to <strong>Full Term</strong> and enter the
+          100-mark examination for each subject.
+        </p>
+      ) : (
       <table>
         <thead>
           <tr>
@@ -2757,9 +2800,13 @@ const PreviewResultComponent = ({ studentName, studentClass, term, subjects, sco
               </>
             ) : (
               <>
-                <th>CA (20)</th>
-                <th>Midterm Test (20)</th>
-                <th>Examination (60)</th>
+                {!isNurseryClass && (
+                  <>
+                    <th>CA (20)</th>
+                    <th>Midterm Test (20)</th>
+                  </>
+                )}
+                <th>Examination ({isNurseryClass ? 100 : 60})</th>
                 <th>Total (100)</th>
                 <th>Grade</th>
                 <th>Teacher&apos;s Remark</th>
@@ -2783,8 +2830,12 @@ const PreviewResultComponent = ({ studentName, studentClass, term, subjects, sco
                   </>
                 ) : (
                   <>
-                    <td>{subjScore.test || "0"}</td>
-                    <td>{subjScore.midtermScore || "0"}</td>
+                    {!isNurseryClass && (
+                      <>
+                        <td>{subjScore.test || "0"}</td>
+                        <td>{subjScore.midtermScore || "0"}</td>
+                      </>
+                    )}
                     <td>{subjScore.examination || "0"}</td>
                     <td><strong>{total}</strong></td>
                     <td>{grade}</td>
@@ -2796,6 +2847,7 @@ const PreviewResultComponent = ({ studentName, studentClass, term, subjects, sco
           })}
         </tbody>
       </table>
+      )}
       <div className="res-pv-foot">
         <p className="line">
           {purpose === "midterm" ? "Midterm Total (20 per subject): " : "Overall Total: "}

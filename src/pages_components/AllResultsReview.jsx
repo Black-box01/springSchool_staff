@@ -4,7 +4,7 @@ import { toast } from "react-toastify";
 import Modal from "react-bootstrap/Modal";
 import Spinner from "react-bootstrap/Spinner";
 import { canonicalizeClasses, canonClass } from "../utils/classOptions.js";
-import { getClassLevelGroup, normalizeSubjectName } from "../utils/subjectUtils.js";
+import { getClassLevelGroup, getScoreScheme, normalizeSubjectName } from "../utils/subjectUtils.js";
 import { normCls, normSub, whereClassIn } from "../utils/scope.js";
 import {
   RiEyeLine,
@@ -190,12 +190,19 @@ function ResultCard({ entry, isMidterm, published }) {
   const rows = useMemo(() => {
     const subjects = entry[isMidterm ? "midterm" : "general"] || [];
     const classLevel = getClassLevelGroup(entry.cls);
+    const scheme = getScoreScheme(entry.cls);
     const view = subjects.map((subject) => {
       let score;
       let grade;
       if (isMidterm) {
         score = num(subject.midtermScore !== "" && subject.midtermScore != null ? subject.midtermScore : subject.test);
         grade = calculateMidtermGrade(score, classLevel);
+      } else if (!scheme.hasCA) {
+        // Nursery: the 100-mark examination is the whole result.
+        const hasExam = subject.examination !== undefined && subject.examination !== null
+          && String(subject.examination).trim() !== "";
+        score = hasExam ? num(subject.examination) : num(subject.total);
+        grade = determineGrade(score, classLevel);
       } else {
         // Show the same total the entry/report screens show: CA + Midterm +
         // Exam. A stored total is only used for legacy rows with no components.

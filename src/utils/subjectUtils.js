@@ -479,3 +479,49 @@ export function getGradeRemark(grade, classNameOrLevel) {
   const remarks = GRADE_REMARKS_BY_LEVEL[level] || {};
   return remarks[grade] || '';
 }
+
+// ---------------------------------------------------------------------------
+// Marking scheme
+// ---------------------------------------------------------------------------
+// Nursery (Creche / Pre-Nursery / Nursery 1-3) sits one 100-mark examination:
+// there is no continuous assessment and no midterm test. Every other class
+// keeps CA 20 + Midterm Test 20 + Examination 60 = 100.
+export function getScoreScheme(classNameOrLevel) {
+  const level = getClassLevelGroup(classNameOrLevel);
+  if (level === 'nursery') {
+    return {
+      level,
+      hasCA: false,
+      hasMidterm: false,
+      max: { test: 0, midtermScore: 0, examination: 100 },
+      totalMax: 100,
+    };
+  }
+  return {
+    level,
+    hasCA: true,
+    hasMidterm: true,
+    max: { test: 20, midtermScore: 20, examination: 60 },
+    totalMax: 100,
+  };
+}
+
+// Ceiling for one result column in this class (0 = column does not apply).
+export function scoreMaxFor(classNameOrLevel, field) {
+  const max = getScoreScheme(classNameOrLevel).max[field];
+  return max === undefined ? 0 : max;
+}
+
+// Sum of the columns that actually count for this class. Nursery totals come
+// from the examination alone, even when a legacy row still carries CA or a
+// midterm score.
+export function computeSubjectTotal(subjectScores, classNameOrLevel) {
+  const scheme = getScoreScheme(classNameOrLevel);
+  const scores = subjectScores || {};
+  const num = (value) => {
+    const parsed = parseFloat(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  };
+  if (!scheme.hasCA) return num(scores.examination);
+  return num(scores.test) + num(scores.midtermScore) + num(scores.examination);
+}
