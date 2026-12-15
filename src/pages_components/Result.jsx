@@ -3,7 +3,7 @@ import { useSearchParams } from "next/navigation";
 import { supabase } from "../supabaseClient.js";
 import { ToastContainer, toast } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
-import { abbreviateSubject, computeSubjectTotal, getGradeRemark, getScoreScheme, getStandardRemarks, normalizeSubjectName, scoreMaxFor, subjectsForClass } from '../utils/subjectUtils';
+import { abbreviateSubject, computeSubjectTotal, getGradeRemark, getScoreScheme, getStandardRemarks, normalizeSubjectName, scoreMaxFor, subjectsForClass, PRE_NURSERY_CHECKLIST, PRE_NURSERY_ITEMS, PRE_NURSERY_RATINGS, isPreNurseryClass, preNurseryRatingLabel, normalizePreNurseryRating } from '../utils/subjectUtils';
 import { useStaff } from "../components/StaffShell.jsx";
 import { normCls, normSub, resultSubjectGuard, whereClassIn } from "../utils/scope.js";
 import AllResultsReview from './AllResultsReview.jsx';
@@ -85,7 +85,10 @@ const getClassLevelGroup = (classKey) => {
 };
 
 // Resolve the subject list for a class label (used to measure result completeness)
-const getSubjectListForClass = (className) => subjectsForClass(className);
+const getSubjectListForClass = (className) =>
+  isPreNurseryClass(className)
+    ? PRE_NURSERY_ITEMS.map((item) => item.label)
+    : subjectsForClass(className);
 
 // A stored subject entry counts as "filled" when the teacher actually recorded a
 // value for it, including a legitimate 0. Untouched cells are saved as "" (see
@@ -103,6 +106,7 @@ const resultEntryHasScore = (entry, isMidterm) => {
     return Number.isFinite(parseFloat(s));
   };
   if (isMidterm) return filled(entry.midtermScore ?? entry.test);
+  if (String(entry.rating ?? '').trim() !== '') return true;
   return filled(entry.examination) || filled(entry.test) || filled(entry.midtermScore);
 };
 
@@ -230,7 +234,8 @@ export default function Result() {
   // true only when the signed-in teacher is a SUBJECT teacher for the class
   // currently selected — form teachers edit the whole class as before
   const subjectScoped =
-    !!scope && !scope.isGeneral && !isFormTeacherIn(studentClassFilter);
+    !!scope && !scope.isGeneral && !isFormTeacherIn(studentClassFilter) &&
+    !isPreNurseryClass(studentClassFilter);
   // Review is read-only and follows the same class/subject scope as the editor.
   // Publishing controls are deliberately not mounted anywhere in this portal.
   const canReviewAllResults = !!scope && !scope.isGeneral && scope.isAcademic !== false;
@@ -312,7 +317,11 @@ export default function Result() {
          const subjectData = {};
 
          subjects.forEach(sub => {
-           if (exportType === 'midterm') {
+           if (exportType !== 'midterm' && isPreNurseryClass(record.studentClass)) {
+              subjectData[sub.subjectName] = preNurseryRatingLabel(
+                normalizePreNurseryRating(sub.rating || sub.ratingLabel || sub.grade || sub.remark)
+              ) || '-';
+           } else if (exportType === 'midterm') {
               subjectData[`${sub.subjectName} (Midterm)`] = sub.midtermScore || sub.test || sub.ca1 || '-';
            } else if (!getScoreScheme(record.studentClass).hasCA) {
               // Nursery: one 100-mark examination, no CA/midterm columns.
@@ -331,7 +340,8 @@ export default function Result() {
          // Nursery has only the 100-mark examination, so a stored overall from
          // before this scheme could still include CA/midterm. Recompute it from
          // the examination column instead of exporting a stale total.
-         const isNurseryExport = exportType !== 'midterm' && !getScoreScheme(record.studentClass).hasCA;
+         const isPreNurseryExport = exportType !== 'midterm' && isPreNurseryClass(record.studentClass);
+         const isNurseryExport = !isPreNurseryExport && exportType !== 'midterm' && !getScoreScheme(record.studentClass).hasCA;
          const nurseryTotal = isNurseryExport
            ? subjects.reduce((sum, sub) => sum + computeSubjectTotal(sub, record.studentClass), 0)
            : null;
@@ -342,10 +352,12 @@ export default function Result() {
            'Term': exportTerm,
            'Type': exportType,
            ...subjectData,
-           'Total Score': isNurseryExport ? nurseryTotal : (overall.overallTotal || '-'),
-           'Average/Grade': isNurseryExport
-             ? determineGrade(subjects.length ? nurseryTotal / subjects.length : 0, record.studentClass)
-             : (overall.overallGrade || '-'),
+           'Total Score': isPreNurseryExport ? '-' : isNurseryExport ? nurseryTotal : (overall.overallTotal || '-'),
+           'Average/Grade': isPreNurseryExport
+             ? '-'
+             : isNurseryExport
+               ? determineGrade(subjects.length ? nurseryTotal / subjects.length : 0, record.studentClass)
+               : (overall.overallGrade || '-'),
            'Teacher Remark': overall.overallRemark || '-',
            'Head of School Remark': overall.overallPrincipalRemark || '-'
          };
@@ -772,7 +784,7 @@ export default function Result() {
         const studentClass = studentClassFromDb || studentClassFilter;
 
         // Resolve the subject list for this pupil's class
-        const defaultSubjects = subjectsForClass(studentClass);
+        const defaultSubjects = getSubjectListForClass(studentClass);
 
         try {
           // Match the existing live row by studentId alone: it is the stable FK
@@ -822,7 +834,8 @@ export default function Result() {
                 (s.test && s.test !== "") || 
                 (s.project && s.project !== "") || 
                 (s.examination && s.examination !== "") ||
-                (s.midtermScore && s.midtermScore !== "")
+                (s.midtermScore && s.midtermScore !== "") ||
+                !!(s.rating && s.rating !== "")
               );
               
               if (!existing) {
@@ -880,6 +893,7 @@ export default function Result() {
                   remark: subject.remark || "",
                   useCustomRemark: isCustomRemark,
                   customRemark: isCustomRemark ? subject.remark : "",
+                  rating: normalizePreNurseryRating(subject.rating || subject.grade || subject.remark) || "",
                 };
               } else {
                  // Default empty scores for new/missing subjects
@@ -889,7 +903,8 @@ export default function Result() {
                     midtermScore: "",
                     remark: "", 
                     useCustomRemark: false, 
-                    customRemark: "" 
+                    customRemark: "",
+                    rating: ""
                  };
               }
               return acc;
@@ -917,6 +932,10 @@ export default function Result() {
               newScores.overallGradeFromDb = overallResult.overallGrade;
               newScores.overallRemarkFromDb = overallResult.overallRemark;
               newScores.overallPrincipalRemarkFromDb = overallResult.overallPrincipalRemark;
+              if (isPreNurseryClass(studentClass)) {
+                newScores.useCustomPrincipalRemark = true;
+                newScores.customPrincipalRemark = overallResult.overallPrincipalRemark || "";
+              }
               
               const currentSubjects = termSpecificSubjects.map((sub) => sub.subjectName);
               const overallGrade = determineGrade(
@@ -930,9 +949,11 @@ export default function Result() {
                 getClassLevelGroup(studentClassFilter.toLowerCase())
               );
               
-              const predefinedOverallRemark = getGradeRemark(overallGrade, studentClassFilter);
+              const predefinedOverallRemark = isPreNurseryClass(studentClass) ? "" : getGradeRemark(overallGrade, studentClassFilter);
               
-              const isCustomOverallRemark = overallResult.overallRemark && overallResult.overallRemark !== predefinedOverallRemark;
+              const isCustomOverallRemark = isPreNurseryClass(studentClass)
+                ? true
+                : overallResult.overallRemark && overallResult.overallRemark !== predefinedOverallRemark;
               
               newScores.useCustomOverallRemark = isCustomOverallRemark;
               newScores.customOverallRemark = isCustomOverallRemark ? overallResult.overallRemark : "";
@@ -974,7 +995,8 @@ export default function Result() {
                 (s.test && s.test !== "") || 
                 (s.project && s.project !== "") || 
                 (s.examination && s.examination !== "") ||
-                (s.midtermScore && s.midtermScore !== "")
+                (s.midtermScore && s.midtermScore !== "") ||
+                !!(s.rating && s.rating !== "")
               );
               
               if (!existing) {
@@ -1033,6 +1055,7 @@ export default function Result() {
                   customRemark: isCustomRemark ? subject.remark : "",
                   midtermScore: subject.midtermScore || (purpose === "midterm" ? subject.test : "") || "",
                   midtermGrade: subject.midtermGrade || "",
+                  rating: normalizePreNurseryRating(subject.rating || subject.grade || subject.remark) || "",
                 };
               } else {
                  // Default empty scores for new/missing subjects
@@ -1043,7 +1066,8 @@ export default function Result() {
                     useCustomRemark: false, 
                     customRemark: "",
                     midtermScore: "",
-                    midtermGrade: ""
+                    midtermGrade: "",
+                    rating: ""
                  };
               }
               return acc;
@@ -1071,6 +1095,10 @@ export default function Result() {
               newScores.overallGradeFromDb = overallResult.overallGrade;
               newScores.overallRemarkFromDb = overallResult.overallRemark;
               newScores.overallPrincipalRemarkFromDb = overallResult.overallPrincipalRemark;
+              if (isPreNurseryClass(studentClass)) {
+                newScores.useCustomPrincipalRemark = true;
+                newScores.customPrincipalRemark = overallResult.overallPrincipalRemark || "";
+              }
               
               const currentSubjects = termSpecificSubjects.map((sub) => sub.subjectName);
               const overallGrade = determineGrade(
@@ -1084,9 +1112,11 @@ export default function Result() {
                 getClassLevelGroup(studentClassFilter.toLowerCase())
               );
               
-              const predefinedOverallRemark = getGradeRemark(overallGrade, studentClassFilter);
+              const predefinedOverallRemark = isPreNurseryClass(studentClass) ? "" : getGradeRemark(overallGrade, studentClassFilter);
               
-              const isCustomOverallRemark = overallResult.overallRemark && overallResult.overallRemark !== predefinedOverallRemark;
+              const isCustomOverallRemark = isPreNurseryClass(studentClass)
+                ? true
+                : overallResult.overallRemark && overallResult.overallRemark !== predefinedOverallRemark;
               
               newScores.useCustomOverallRemark = isCustomOverallRemark;
               newScores.customOverallRemark = isCustomOverallRemark ? overallResult.overallRemark : "";
@@ -1131,11 +1161,11 @@ export default function Result() {
   const handleClassChange = (newClass) => {
     setStudentClassFilter(newClass);
 
-    const allSubjects = subjectsForClass(newClass);
+    const allSubjects = getSubjectListForClass(newClass);
     // A subject teacher only edits the subjects assigned to them FOR THIS
     // class. Computed from newClass (not the stale subjectScoped value, which
     // still reflects the previously selected class).
-    const ownedFor = scope && !scope.isGeneral && !isFormTeacherIn(newClass)
+    const ownedFor = scope && !scope.isGeneral && !isFormTeacherIn(newClass) && !isPreNurseryClass(newClass)
       ? ownedSubjectsIn(newClass)
       : null;
     const newSubjects =
@@ -1152,13 +1182,16 @@ export default function Result() {
     
     const newScores = newSubjects.reduce((acc, subject) => {
       // Use same structure for all class levels
-      acc[subject] = { test: "", examination: "", remark: "", useCustomRemark: false, customRemark: "", midtermScore: "", midtermGrade: "" };
+      acc[subject] = { test: "", examination: "", remark: "", useCustomRemark: false, customRemark: "", midtermScore: "", midtermGrade: "", rating: "" };
       return acc;
     }, {});
     
-    // Add overall evaluation fields
-    newScores.useCustomOverallRemark = false;
+    // Add overall evaluation fields. Pre-Nursery has no auto grade remark —
+    // the teacher writes the comment directly.
+    newScores.useCustomOverallRemark = isPreNurseryClass(newClass);
     newScores.customOverallRemark = "";
+    newScores.useCustomPrincipalRemark = isPreNurseryClass(newClass);
+    newScores.customPrincipalRemark = "";
     
     setScores(newScores);
   }
@@ -1245,6 +1278,19 @@ export default function Result() {
     });
   }
 
+  // Pre-Nursery checklist ratings: clicking a cell selects it, clicking the
+  // selected cell again clears it.
+  const handleRatingChange = (subject, code) => {
+    setScores((prevScores) => {
+      const current = prevScores[subject] || {};
+      const next = current.rating === code ? "" : code;
+      return {
+        ...prevScores,
+        [subject]: { ...current, rating: next },
+      };
+    });
+  }
+
   // A score field that a CBT exam auto-filled is distinct from one a teacher
   // typed: the stored term entry carries a `cbt` marker / `cbtKey`, and
   // `cbt.section` records which field the exam wrote ("test" for a midterm
@@ -1317,16 +1363,6 @@ export default function Result() {
     const value = parseFloat(total) || 0;
     const level = classLevelGroup || "primary";
 
-    if (level === "nursery") {
-      // A = Distinction (90-100), B = Very Good (80-89),
-      // C = Good (60-79), D = Pass (50-59), E = Fail (0-49)
-      if (value >= 90) return "A";
-      if (value >= 80) return "B";
-      if (value >= 60) return "C";
-      if (value >= 50) return "D";
-      return "E";
-    }
-
     if (level === "secondary") {
       if (value >= 96) return "A+";
       if (value >= 86) return "A";
@@ -1375,6 +1411,7 @@ export default function Result() {
   };
 
   const calculateOverallTotal = (studentClass) => {
+    if (isPreNurseryClass(studentClass)) return 0;
     // Use the correct class name for determining the level group
     const classLevelGroup = getClassLevelGroup(studentClass.toLowerCase());
     return subjects.reduce((sum, subject) => {
@@ -1382,6 +1419,7 @@ export default function Result() {
     }, 0);
   }
   const calculateOverallGrade = (studentClass) => {
+    if (isPreNurseryClass(studentClass)) return "";
     // Use the correct class name for determining the level group
     const classLevelGroup = getClassLevelGroup(studentClass.toLowerCase());
     const overallTotal = calculateOverallTotal(studentClass);
@@ -1394,11 +1432,13 @@ export default function Result() {
     return determineGrade(average, classLevelGroup);
   }
   const overallRemark = (studentClass) => {
+    if (isPreNurseryClass(studentClass)) return "";
     const grade = purpose === "midterm" ? midtermOverallGrade() : calculateOverallGrade(studentClass);
     return getGradeRemark(grade, studentClass);
   }
   
   const overallPrincipalRemark = (studentClass) => {
+    if (isPreNurseryClass(studentClass)) return "";
     const grade = purpose === "midterm" ? midtermOverallGrade() : calculateOverallGrade(studentClass);
     return getGradeRemark(grade, studentClass);
   }
@@ -1481,6 +1521,48 @@ export default function Result() {
     }
   }
 
+  const formatResultEmailLines = (entries, className, resultPurpose) => {
+    const show = (value) => (value === null || value === undefined || String(value).trim() === '' ? '-' : value);
+    if (isPreNurseryClass(className)) {
+      const byName = new Map();
+      const byId = new Map();
+      (entries || []).forEach((entry) => {
+        if (entry.subjectName) byName.set(String(entry.subjectName).trim().toLowerCase(), entry);
+        if (entry.itemId) byId.set(String(entry.itemId).trim().toLowerCase(), entry);
+      });
+      const lines = [];
+      PRE_NURSERY_CHECKLIST.forEach((category) => {
+        let categoryShown = false;
+        category.sections.forEach((section) => {
+          const rated = [];
+          section.items.forEach((item) => {
+            const entry = byId.get(item.id.toLowerCase()) || byName.get(item.label.toLowerCase());
+            const code = normalizePreNurseryRating(entry?.rating ?? entry?.ratingLabel ?? entry?.grade ?? entry?.remark);
+            if (!code) return;
+            rated.push(`${item.sub ? '  * ' : '- '}${item.label}: ${preNurseryRatingLabel(code)}`);
+          });
+          if (!rated.length) return;
+          if (!categoryShown) {
+            lines.push(category.title);
+            categoryShown = true;
+          }
+          lines.push(`${section.title}:`);
+          lines.push(...rated);
+        });
+      });
+      return lines.length ? lines.join('\n') : 'No checklist ratings recorded.';
+    }
+    return (entries || []).map((entry) => {
+      if (resultPurpose === 'midterm') {
+        return `${entry.subjectName}: Midterm Test=${show(entry.midtermScore)}, Grade=${show(entry.grade)}, Remark=${show(entry.remark)}`;
+      }
+      if (!getScoreScheme(className).hasCA) {
+        return `${entry.subjectName}: Examination=${show(entry.examination)}, Total=${show(entry.total)}, Grade=${show(entry.grade)}, Remark=${show(entry.remark)}`;
+      }
+      return `${entry.subjectName}: CA=${show(entry.test)}, Midterm Test=${show(entry.midtermScore)}, Examination=${show(entry.examination)}, Total=${show(entry.total)}, Grade=${show(entry.grade)}, Remark=${show(entry.remark)}`;
+    }).join('\n');
+  };
+
   const uploadResults = async () => {
     if (!selectedStudent || !studentClassFilter || !termFilter) {
       toast.warn("Please fill in all fields before uploading results.");
@@ -1523,8 +1605,30 @@ export default function Result() {
           ? "term2Subjects"
           : "term3Subjects";
 
-    const termSubjectsToUpload = subjects.map((subject) => {
+    const preNurseryResult = isPreNurseryClass(studentClass);
+    const uploadSubjects = preNurseryResult ? PRE_NURSERY_ITEMS.map((item) => item.label) : subjects;
+    const termSubjectsToUpload = uploadSubjects.map((subject) => {
       const subjectScores = scores[subject] || {};
+      if (preNurseryResult) {
+        const item = PRE_NURSERY_ITEMS.find((entry) => entry.label === subject);
+        const ratingCode = normalizePreNurseryRating(subjectScores.rating);
+        return {
+          subjectName: subject,
+          itemId: item?.id || "",
+          section: item?.section || "",
+          category: item?.category || "",
+          rating: ratingCode,
+          ratingLabel: ratingCode ? preNurseryRatingLabel(ratingCode) : "",
+          test: "",
+          project: "0",
+          examination: "",
+          total: "",
+          grade: ratingCode,
+          remark: "",
+          midtermScore: "",
+          midtermGrade: ""
+        };
+      }
       // Use the correct class name for determining the level group
       const classLevelGroup = getClassLevelGroup(studentClass.toLowerCase());
       
@@ -1581,7 +1685,11 @@ export default function Result() {
     // `termSubjectsToUpload` only ever holds the subjects this teacher owns (the
     // editable grid was filtered above), so this is a pre-flight check that
     // nothing outside the assignment is being written.
-    const guard = resultSubjectGuard(scope, studentClass, termSubjectsToUpload.map((s) => s.subjectName));
+    const guard = preNurseryResult
+      ? (scope && !scope.isGeneral && (scope.allClasses || []).some((c) => normCls(c) === normCls(studentClass))
+          ? { ok: true, blocked: [], reason: "" }
+          : resultSubjectGuard(scope, studentClass, []))
+      : resultSubjectGuard(scope, studentClass, termSubjectsToUpload.map((s) => s.subjectName));
     if (!guard.ok) {
       toast.error(guard.reason);
       setIsUploading(false);
@@ -1594,7 +1702,7 @@ export default function Result() {
     const storedTermSubjects = (termSubjects && termSubjects[termKey]) || [];
     const canEditCbt = !!scope?.canEditCbtScores;
     const mergedTermSubjects = storedTermSubjects.map((entry) => {
-      if (!ownsSubjectIn(studentClass, entry.subjectName)) return entry;
+      if (!preNurseryResult && !ownsSubjectIn(studentClass, entry.subjectName)) return entry;
       const rebuilt = termSubjectsToUpload.find(
         (s) => normSub(s.subjectName) === normSub(entry.subjectName)
       );
@@ -1733,23 +1841,14 @@ export default function Result() {
         const emailSubject = 'Student Result Updated';
         const currentUserEmail = getCurrentUserEmail();
         
-        const nurseryScheme = !getScoreScheme(studentClass).hasCA;
-        const detailedScores = termSubjectsToUpload.map(s => {
-          if (purpose === "midterm") {
-             return `${s.subjectName}: Midterm=${s.midtermScore || '-'}`;
-          } else if (nurseryScheme) {
-             return `${s.subjectName}: Exam=${s.examination||'-'}, Total=${s.total}, Grade=${s.grade}`;
-          } else {
-             return `${s.subjectName}: CA=${s.test||'-'}, Midterm=${s.midtermScore||'-'}, Exam=${s.examination||'-'}, Total=${s.total}, Grade=${s.grade}`;
-          }
-        }).join('\n');
+        const detailedScores = formatResultEmailLines(termSubjectsToUpload, studentClass, purpose);
 
         const emailMessage = `Student result has been updated by ${getCurrentUserName() || currentUserEmail || 'a staff member'}:
 
 Student Name: ${selectedStudent}
 Class: ${studentClass}
 Term: ${termFilter}
-Number of Subjects: ${termSubjectsToUpload.length} of ${termSubjectsWritten.length} in the record
+Number of ${isPreNurseryClass(studentClass) ? "Checklist Items" : "Subjects"}: ${termSubjectsToUpload.length} of ${termSubjectsWritten.length} in the record
 
 Updated Scores:
 ${detailedScores}`;
@@ -1798,23 +1897,14 @@ ${detailedScores}`;
         const emailSubject = 'New Student Result Uploaded';
         const currentUserEmail = getCurrentUserEmail();
         
-        const nurseryScheme = !getScoreScheme(studentClass).hasCA;
-        const detailedScores = termSubjectsToUpload.map(s => {
-          if (purpose === "midterm") {
-             return `${s.subjectName}: Midterm=${s.midtermScore || '-'}`;
-          } else if (nurseryScheme) {
-             return `${s.subjectName}: Exam=${s.examination||'-'}, Total=${s.total}, Grade=${s.grade}`;
-          } else {
-             return `${s.subjectName}: CA=${s.test||'-'}, Midterm=${s.midtermScore||'-'}, Exam=${s.examination||'-'}, Total=${s.total}, Grade=${s.grade}`;
-          }
-        }).join('\n');
+        const detailedScores = formatResultEmailLines(termSubjectsToUpload, studentClass, purpose);
 
         const emailMessage = `New student result has been uploaded by ${getCurrentUserName() || currentUserEmail || 'a staff member'}:
 
 Student Name: ${selectedStudent}
 Class: ${studentClass}
 Term: ${termFilter}
-Number of Subjects: ${termSubjectsToUpload.length} of ${termSubjectsWritten.length} in the record
+Number of ${isPreNurseryClass(studentClass) ? "Checklist Items" : "Subjects"}: ${termSubjectsToUpload.length} of ${termSubjectsWritten.length} in the record
 
 Scores:
 ${detailedScores}`;
@@ -2171,7 +2261,7 @@ ${detailedScores}`;
 
         <div className="res-card res-tablecard">
           <div className="res-card-head">
-            <RiClipboardLine /> {purpose === "midterm" ? "Midterm Scores" : "Subject Scores"}
+            <RiClipboardLine /> {purpose === "midterm" ? "Midterm Scores" : isPreNurseryClass(studentClassFilter) ? "Pre-Nursery Developmental Assessment" : "Subject Scores"}
             <span className="res-card-sub">{selectedStudent ? selectedStudent : "Select a student to enter scores"}</span>
           </div>
           <div className="res-tablewrap">
@@ -2180,6 +2270,54 @@ ${detailedScores}`;
             Nursery classes do not sit a midterm test. Switch to <strong>Full Term</strong> and enter the
             100-mark examination for each subject.
           </div>
+        ) : isPreNurseryClass(studentClassFilter) ? (
+          <table className="table res-table res-pn-table">
+            <thead>
+              <tr>
+                <th style={{ minWidth: 300 }}>EXERCISES OF PRACTICAL LIFE</th>
+                {PRE_NURSERY_RATINGS.map((rating) => (
+                  <th key={rating.code} style={{ textAlign: "center", minWidth: 120 }}>{rating.label}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {PRE_NURSERY_CHECKLIST.map((category) => (
+                <React.Fragment key={category.title}>
+                  {category.sections.map((section) => (
+                    <React.Fragment key={section.title}>
+                      <tr className="res-pn-section-row">
+                        <td colSpan={1 + PRE_NURSERY_RATINGS.length}><strong>{section.title}</strong></td>
+                      </tr>
+                      {section.items.map((item) => (
+                        <tr key={item.id}>
+                          <td className="res-subject-cell" style={item.sub ? { paddingLeft: 28 } : undefined}>
+                            {item.sub ? `* ${item.label}` : item.label}
+                          </td>
+                          {PRE_NURSERY_RATINGS.map((rating) => {
+                            const selected = scores[item.label]?.rating === rating.code;
+                            return (
+                              <td key={rating.code} style={{ textAlign: "center" }}>
+                                <button
+                                  type="button"
+                                  className={`res-pn-tick${selected ? " selected" : ""}`}
+                                  aria-pressed={selected}
+                                  aria-label={`${item.label}: ${rating.label}`}
+                                  title={rating.label}
+                                  onClick={() => handleRatingChange(item.label, rating.code)}
+                                >
+                                  {selected ? "✓" : ""}
+                                </button>
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      ))}
+                    </React.Fragment>
+                  ))}
+                </React.Fragment>
+              ))}
+            </tbody>
+          </table>
         ) : (
         <table className="table res-table">
           <thead>
@@ -2398,10 +2536,12 @@ ${detailedScores}`;
         {!subjectScoped && (
         <div className="res-card res-overall mt-4">
           <div className="res-card-head"><RiAwardLine /> Overall Summary</div>
+          {!isPreNurseryClass(studentClassFilter) && (
           <div className="res-overall-tops">
             <div className="res-statbox"><span className="k">Overall Total</span><span className="v">{purpose === "midterm" ? midtermOverallTotal() : (!getScoreScheme(studentClassFilter).hasCA ? calculateOverallTotal(studentClassFilter) : (scores?.overallTotalFromDb || calculateOverallTotal(studentClassFilter)))}</span></div>
             <div className="res-statbox"><span className="k">Overall Grade</span><span className="v">{purpose === "midterm" ? midtermOverallGrade() : (scores?.overallGradeFromDb || calculateOverallGrade(studentClassFilter))}</span></div>
           </div>
+          )}
           <div className="res-remark">
             <h5>Teacher&apos;s Remark</h5>
     {/* Radio buttons to choose between auto-generated and custom overall remark */}
@@ -2691,6 +2831,7 @@ const PreviewResultComponent = ({ studentName, studentClass, term, subjects, sco
   // grading scale comes from the shared getClassLevelGroup (numeric year check)
   const classLevelGroup = getClassLevelGroup(studentClass.toLowerCase());
   const isNurseryClass = classLevelGroup === "nursery";
+  const isPreNursery = isPreNurseryClass(studentClass);
 
   const calculateTotal = (subjectScores, classLevelGroup) => {
     // Nursery = the 100-mark examination alone; other classes add CA + midterm.
@@ -2699,14 +2840,6 @@ const PreviewResultComponent = ({ studentName, studentClass, term, subjects, sco
   const determineGrade = (total, classLevelGroup) => {
     const value = parseFloat(total) || 0;
     const level = classLevelGroup || "primary";
-
-    if (level === "nursery") {
-      if (value >= 90) return "A";
-      if (value >= 80) return "B";
-      if (value >= 60) return "C";
-      if (value >= 50) return "D";
-      return "E";
-    }
 
     if (level === "secondary") {
       if (value >= 96) return "A+";
@@ -2787,6 +2920,45 @@ const PreviewResultComponent = ({ studentName, studentClass, term, subjects, sco
           Nursery classes do not sit a midterm test. Switch to <strong>Full Term</strong> and enter the
           100-mark examination for each subject.
         </p>
+      ) : isPreNursery ? (
+      <table className="res-pn-table res-pv-pn-table">
+        <thead>
+          <tr>
+            <th>EXERCISES OF PRACTICAL LIFE</th>
+            {PRE_NURSERY_RATINGS.map((rating) => (
+              <th key={rating.code} style={{ textAlign: "center" }}>{rating.label}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {PRE_NURSERY_CHECKLIST.map((category) => (
+            <React.Fragment key={category.title}>
+              {category.sections.map((section) => (
+                <React.Fragment key={section.title}>
+                  <tr className="res-pn-section-row">
+                    <td colSpan={1 + PRE_NURSERY_RATINGS.length}><strong>{section.title}</strong></td>
+                  </tr>
+                  {section.items.map((item) => {
+                    const rating = scores[item.label]?.rating || "";
+                    return (
+                      <tr key={item.id}>
+                        <td style={item.sub ? { paddingLeft: 24 } : undefined}>
+                          {item.sub ? `* ${item.label}` : item.label}
+                        </td>
+                        {PRE_NURSERY_RATINGS.map((option) => (
+                          <td key={option.code} style={{ textAlign: "center", fontWeight: 700 }}>
+                            {rating === option.code ? "✓" : ""}
+                          </td>
+                        ))}
+                      </tr>
+                    );
+                  })}
+                </React.Fragment>
+              ))}
+            </React.Fragment>
+          ))}
+        </tbody>
+      </table>
       ) : (
       <table>
         <thead>
@@ -2849,15 +3021,21 @@ const PreviewResultComponent = ({ studentName, studentClass, term, subjects, sco
       </table>
       )}
       <div className="res-pv-foot">
-        <p className="line">
-          {purpose === "midterm" ? "Midterm Total (20 per subject): " : "Overall Total: "}
-          {purpose === "midterm" ? midtermOverallTotal() : calculateOverallTotal()}
-        </p>
-        <p className="line">
-          Overall Grade: {validSubjects.length > 0
-            ? (purpose === "midterm" ? midtermOverallGrade() : calculateOverallGrade())
-            : "N/A"}
-        </p>
+        {isPreNursery ? (
+          <p className="line"><strong>Assessment:</strong> Pre-Nursery Developmental Checklist</p>
+        ) : (
+          <>
+            <p className="line">
+              {purpose === "midterm" ? "Midterm Total (20 per subject): " : "Overall Total: "}
+              {purpose === "midterm" ? midtermOverallTotal() : calculateOverallTotal()}
+            </p>
+            <p className="line">
+              Overall Grade: {validSubjects.length > 0
+                ? (purpose === "midterm" ? midtermOverallGrade() : calculateOverallGrade())
+                : "N/A"}
+            </p>
+          </>
+        )}
         <p className="line" style={{ marginTop: "12px" }}>
           Head of School&apos;s Remark: {useCustomPrincipalRemark ? (customPrincipalRemark || "N/A") : (overallPrincipalRemark ? overallPrincipalRemark(studentClass) : "N/A")}
         </p>

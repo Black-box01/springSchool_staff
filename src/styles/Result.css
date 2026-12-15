@@ -1057,3 +1057,17 @@ html[data-theme="dark"] .res-row-focus {
   35% { background: rgba(45, 137, 239, 0.3); }
   100% { background: transparent; }
 }
+
+
+/* Pre-Nursery developmental checklist */
+.res-pn-table th { white-space: normal; vertical-align: bottom; }
+.res-pn-table td, .res-pn-table th { vertical-align: middle; }
+.res-pn-category-row td { background: #eef2f7; font-weight: 700; letter-spacing: .02em; }
+.res-pn-section-row td { background: #f8fafc; font-weight: 600; text-transform: capitalize; }
+.res-pn-tick { width: 30px; height: 30px; border: 1.5px solid #cbd5e1; border-radius: 6px; background: #fff; color: #0d6efd; font-weight: 800; font-size: 16px; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+.res-pn-tick:hover { border-color: #0d6efd; background: #f0f6ff; }
+.res-pn-tick.selected { border-color: #0d6efd; background: #e7f1ff; color: #0d6efd; }
+html[data-theme="dark"] .res-pn-tick { background: #1b2230; border-color: #3b4657; }
+html[data-theme="dark"] .res-pn-tick.selected { background: #14325c; border-color: #3b82f6; color: #93c5fd; }
+html[data-theme="dark"] .res-pn-category-row td { background: #1b2230; }
+html[data-theme="dark"] .res-pn-section-row td { background: #151a24; }

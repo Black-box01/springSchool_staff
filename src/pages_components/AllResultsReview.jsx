@@ -4,7 +4,7 @@ import { toast } from "react-toastify";
 import Modal from "react-bootstrap/Modal";
 import Spinner from "react-bootstrap/Spinner";
 import { canonicalizeClasses, canonClass } from "../utils/classOptions.js";
-import { getClassLevelGroup, getScoreScheme, normalizeSubjectName } from "../utils/subjectUtils.js";
+import { getClassLevelGroup, getScoreScheme, normalizeSubjectName, isPreNurseryClass, normalizePreNurseryRating, preNurseryRatingLabel } from "../utils/subjectUtils.js";
 import { normCls, normSub, whereClassIn } from "../utils/scope.js";
 import {
   RiEyeLine,
@@ -37,14 +37,6 @@ function isResultPublished(row, termLabel, resultType) {
 const determineGrade = (total, classLevelGroup) => {
   const value = parseFloat(total) || 0;
   const level = classLevelGroup || "primary";
-
-  if (level === "nursery") {
-    if (value >= 90) return "A";
-    if (value >= 80) return "B";
-    if (value >= 60) return "C";
-    if (value >= 50) return "D";
-    return "E";
-  }
 
   if (level === "secondary") {
     if (value >= 96) return "A+";
@@ -81,7 +73,7 @@ const hasScore = (value) => {
 const entryHasScore = (entry, isMidterm) => {
   if (!entry) return false;
   if (isMidterm) return hasScore(entry.midtermScore) || hasScore(entry.test);
-  return hasScore(entry.test) || hasScore(entry.midtermScore) || hasScore(entry.examination);
+  return hasScore(entry.test) || hasScore(entry.midtermScore) || hasScore(entry.examination) || hasScore(entry.rating);
 };
 
 const num = (value) => {
@@ -103,6 +95,7 @@ const isAssignedClass = (scope, className) =>
 // A form teacher sees the whole class. A subject teacher sees only the subjects
 // assigned to them for this specific class, never another teacher's rows.
 const subjectsForClass = (scope, className, subjects) => {
+  if (isPreNurseryClass(className)) return subjects;
   if (!scope || scope.isGeneral || isClassTeacher(scope, className)) return subjects;
   const allowed = (scope.subjectPairs || [])
     .filter((pair) => normCls(pair.class) === normCls(className))
@@ -187,6 +180,7 @@ function SlideToggle({ checked, onChange, label }) {
 }
 
 function ResultCard({ entry, isMidterm, published }) {
+  const isPreNursery = isPreNurseryClass(entry.cls);
   const rows = useMemo(() => {
     const subjects = entry[isMidterm ? "midterm" : "general"] || [];
     const classLevel = getClassLevelGroup(entry.cls);
@@ -194,6 +188,10 @@ function ResultCard({ entry, isMidterm, published }) {
     const view = subjects.map((subject) => {
       let score;
       let grade;
+      if (isPreNursery) {
+        const code = normalizePreNurseryRating(subject.rating ?? subject.ratingLabel ?? subject.grade ?? subject.remark);
+        return { name: prettySubject(normalizeSubjectName(subject.subjectName, entry.cls)), score: 0, grade: preNurseryRatingLabel(code) || "-" };
+      }
       if (isMidterm) {
         score = num(subject.midtermScore !== "" && subject.midtermScore != null ? subject.midtermScore : subject.test);
         grade = calculateMidtermGrade(score, classLevel);
@@ -247,8 +245,14 @@ function ResultCard({ entry, isMidterm, published }) {
           {rows.view.map((subject, index) => (
             <div key={index} style={styles.row}>
               <span style={styles.subj} title={subject.name}>{subject.name}</span>
-              <span style={{ fontWeight: 600 }}>{isMidterm ? `${subject.score}/20` : `${subject.score}/100`}</span>
-              <span style={{ minWidth: 30, textAlign: "right", fontWeight: 700 }}>{subject.grade}</span>
+              {isPreNursery ? (
+                <span style={{ minWidth: 30, textAlign: "right", fontWeight: 700 }}>{subject.grade}</span>
+              ) : (
+                <>
+                  <span style={{ fontWeight: 600 }}>{isMidterm ? `${subject.score}/20` : `${subject.score}/100`}</span>
+                  <span style={{ minWidth: 30, textAlign: "right", fontWeight: 700 }}>{subject.grade}</span>
+                </>
+              )}
             </div>
           ))}
         </div>
@@ -257,11 +261,15 @@ function ResultCard({ entry, isMidterm, published }) {
       )}
 
       {entry.scored && (
-        <div style={styles.foot}>
-          <span>{entry.subjectScoped ? "Subject total" : "Total"}: <strong>{rows.total}</strong></span>
-          <span>Avg: <strong>{average}</strong></span>
-          <span>{entry.subjectScoped ? "Avg grade" : "Overall"}: <strong>{averageGrade}</strong></span>
-        </div>
+        isPreNursery ? (
+          <div style={styles.foot}><span>Developmental Checklist</span></div>
+        ) : (
+          <div style={styles.foot}>
+            <span>{entry.subjectScoped ? "Subject total" : "Total"}: <strong>{rows.total}</strong></span>
+            <span>Avg: <strong>{average}</strong></span>
+            <span>{entry.subjectScoped ? "Avg grade" : "Overall"}: <strong>{averageGrade}</strong></span>
+          </div>
+        )
       )}
     </div>
   );

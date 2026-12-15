@@ -96,11 +96,12 @@ export const GRADE_REMARKS = {
 // The exact remark the result card prints for each grade, per level.
 export const GRADE_REMARKS_BY_LEVEL = {
   nursery: {
-    A: 'Distinction',
-    B: 'Very Good',
-    C: 'Good',
-    D: 'Pass',
-    E: 'Fail'
+    A: 'Excellent',
+    'B+': 'Very Good',
+    B: 'Good',
+    C: 'Fair',
+    D: 'Weak',
+    E: 'Failed'
   },
   primary: {
     A: 'Excellent',
@@ -341,6 +342,7 @@ const PRIMARY_SUBJECTS = [
   'ICT',
   'French',
   'CRS',
+  'Social Studies',
   'Cultural/Creative Arts/Drawing',
   'PHE',
   'Phonics',
@@ -408,6 +410,123 @@ export function classSubjectKey(className) {
 }
 
 // ---------------------------------------------------------------------------
+// Pre-Nursery developmental assessment
+// ---------------------------------------------------------------------------
+// Pre-Nursery (PreNursery1 / PreNursery2) does not use numeric subjects. The
+// teacher ticks one developmental level per practical-life skill instead.
+export const PRE_NURSERY_RATINGS = [
+  { code: 'EM', label: 'Emerging (EM)' },
+  { code: 'DAE', label: 'Development as expected (DAE)' },
+  { code: 'DAX', label: 'Development above expectation (DAX)' },
+  { code: 'EST', label: 'Establish (EST)' }
+];
+
+export const PRE_NURSERY_CHECKLIST = [
+  {
+    title: 'EXERCISES OF PRACTICAL LIFE',
+    sections: [
+      {
+        title: 'Independence',
+        items: [
+          { id: 'pn-ind-1', label: 'has settled into school environment' },
+          { id: 'pn-ind-2', label: 'can feed self' },
+          { id: 'pn-ind-3', label: 'toilet management' },
+          { id: 'pn-ind-4', label: 'can choose and complete activity' },
+          { id: 'pn-ind-5', label: 'can dress and undress self' },
+          { id: 'pn-ind-6', label: 'can walk with little or no assistance' },
+          { id: 'pn-ind-7', label: 'coordination' }
+        ]
+      },
+      {
+        title: 'Fine Motor Skills',
+        items: [
+          { id: 'pn-fine-1', label: 'can hold crayon correctly' },
+          { id: 'pn-fine-2', label: 'can hold pencil correctly' },
+          { id: 'pn-fine-3', label: 'can carry materials' },
+          { id: 'pn-fine-4', label: 'can roll/fold floor/table mat' },
+          { id: 'pn-fine-5', label: 'can carry and tuck in chair' },
+          { id: 'pn-fine-6', label: 'can build blacks and prisms in sequence' },
+          { id: 'pn-fine-7', label: 'can pour without spillage' },
+          { id: 'pn-fine-8', label: 'can transfer with spoon without spillage' },
+          { id: 'pn-fine-9', label: 'can thread large beads' },
+          { id: 'pn-fine-10', label: 'can manipulate puzzles and arrange correctly' },
+          { id: 'pn-fine-11', label: 'can open and close boxes and bottles' },
+          { id: 'pn-fine-12', label: 'can turn pages without pouring' },
+          { id: 'pn-fine-13', label: 'can turn taps on and off' }
+        ]
+      },
+      {
+        title: 'Gross Motor Skills',
+        items: [
+          { id: 'pn-gross-1', label: 'can jump' },
+          { id: 'pn-gross-2', label: 'can run' },
+          { id: 'pn-gross-3', label: 'can catch and throw a ball' },
+          { id: 'pn-gross-4', label: 'can climb up and come downstairs without assistance' },
+          { id: 'pn-gross-5', label: 'can do classroom cleaning activity' },
+          { id: 'pn-gross-6', label: 'can walk on the line (balancing exercise)' },
+          { id: 'pn-gross-7', label: 'with bean bag on head', sub: true },
+          { id: 'pn-gross-8', label: 'carrying objects in hand', sub: true }
+        ]
+      },
+      {
+        title: 'Concentration',
+        items: [
+          { id: 'pn-conc-1', label: 'can engage in activity for more than five minutes' },
+          { id: 'pn-conc-2', label: 'can work independently without distraction' },
+          { id: 'pn-conc-3', label: 'can concentrate in group discussion' }
+        ]
+      },
+      {
+        title: 'Order',
+        items: [
+          { id: 'pn-order-1', label: 'can put personal belongings in allocated places' },
+          { id: 'pn-order-2', label: 'can replace materials back to shelves' },
+          { id: 'pn-order-3', label: 'can use materials correctly' },
+          { id: 'pn-order-4', label: 'follows groups room routines' }
+        ]
+      }
+    ]
+  }
+];
+
+// Flat view for result entry, loading and previews.
+export const PRE_NURSERY_ITEMS = PRE_NURSERY_CHECKLIST.flatMap((category) =>
+  category.sections.flatMap((section) =>
+    section.items.map((item) => ({
+      id: item.id,
+      label: item.label,
+      category: category.title,
+      section: section.title,
+      sub: !!item.sub
+    }))
+  )
+);
+
+export function isPreNurseryClass(classNameOrLevel) {
+  const key = String(classNameOrLevel || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  return key.includes('prenursery');
+}
+
+export function preNurseryRatingLabel(code) {
+  const normalized = normalizePreNurseryRating(code);
+  const found = PRE_NURSERY_RATINGS.find((rating) => rating.code === normalized);
+  return found ? found.label : '';
+}
+
+export function normalizePreNurseryRating(value) {
+  const raw = String(value || '').trim().toUpperCase();
+  if (!raw) return '';
+  for (const rating of PRE_NURSERY_RATINGS) {
+    if (raw === rating.code || raw === rating.label.toUpperCase()) return rating.code;
+  }
+  if (raw.includes('ABOVE EXPECTATION')) return 'DAX';
+  if (raw.includes('AS EXPECTED')) return 'DAE';
+  if (raw.includes('EMERGING')) return 'EM';
+  if (raw.includes('ESTABLISH')) return 'EST';
+  return '';
+}
+
+// ---------------------------------------------------------------------------
 // Grading
 // ---------------------------------------------------------------------------
 // "nursery" = Creche / Pre-Nursery / Nursery; "primary" = Year 1-6. Secondary
@@ -433,16 +552,6 @@ export function determineGrade(score, classNameOrLevel) {
   const value = Number.isFinite(total) ? total : 0;
   const level = getClassLevelGroup(classNameOrLevel);
 
-  if (level === 'nursery') {
-    // A = Distinction (90-100), B = Very Good (80-89),
-    // C = Good (60-79), D = Pass (50-59), E = Fail (0-49)
-    if (value >= 90) return 'A';
-    if (value >= 80) return 'B';
-    if (value >= 60) return 'C';
-    if (value >= 50) return 'D';
-    return 'E';
-  }
-
   if (level === 'secondary') {
     if (value >= 96) return 'A+';
     if (value >= 86) return 'A';
@@ -454,8 +563,9 @@ export function determineGrade(score, classNameOrLevel) {
     return 'E';
   }
 
-  // Primary (Year 1-6): A = 80-100 EXCELLENT, B+ = 70-79 V GOOD,
-  // B = 60-69 GOOD, C = 50-59 FAIR, D = 40-49 WEAK, E = 0-39 FAILED
+  // Nursery and Primary (Year 1-6) share the same scale:
+  // A = 80-100 EXCELLENT, B+ = 70-79 VERY GOOD, B = 60-69 GOOD,
+  // C = 50-59 FAIR, D = 40-49 WEAK, E = 0-39 FAILED
   if (value >= 80) return 'A';
   if (value >= 70) return 'B+';
   if (value >= 60) return 'B';
