@@ -217,6 +217,8 @@ const SUBJECT_NORMALIZATION_MAP = {
   'general knowledge': 'General Knowledge',
   'rhymes': 'Rhymes',
   'digital technology': 'Digital Technology',
+  'nature studies': 'Nature Studies',
+  'nature study': 'Nature Studies',
   'abacus': 'Abacus',
 
   // Others
@@ -299,9 +301,9 @@ export { SUBJECT_ABBREVIATIONS, ABBREVIATION_TO_FULL };
 // ---------------------------------------------------------------------------
 // Class subject lists
 // ---------------------------------------------------------------------------
-// The school's canonical subject lists. Creche / Pre-Nursery use the Nursery 1
-// list; Nursery 1/2/3 each add the subjects that level introduces; Year 1-6 all
-// share the primary list.
+// The school's canonical subject lists. Creche / Nursery 1 use the Nursery 1
+// list; Pre-Nursery adds Nature Studies; Nursery 2 adds Digital Technology and
+// Nature Studies; Nursery 3 adds Abacus; Year 1-6 all share the primary list.
 const NURSERY_1_SUBJECTS = [
   'Phonics',
   'Literacy',
@@ -320,9 +322,15 @@ const NURSERY_1_SUBJECTS = [
   'Igbo'
 ];
 
+const PRE_NURSERY_SUBJECTS = [
+  ...NURSERY_1_SUBJECTS,
+  'Nature Studies'
+];
+
 const NURSERY_2_SUBJECTS = [
   ...NURSERY_1_SUBJECTS,
-  'Digital Technology'
+  'Digital Technology',
+  'Nature Studies'
 ];
 
 const NURSERY_3_SUBJECTS = [
@@ -357,10 +365,10 @@ const PRIMARY_SUBJECTS = [
 
 export const schoolSubjects = {
   creche: NURSERY_1_SUBJECTS,
-  prenursery1: NURSERY_1_SUBJECTS,
-  prenursery2: NURSERY_1_SUBJECTS,
-  'pre-nursery1': NURSERY_1_SUBJECTS,
-  'pre-nursery2': NURSERY_1_SUBJECTS,
+  prenursery1: PRE_NURSERY_SUBJECTS,
+  prenursery2: PRE_NURSERY_SUBJECTS,
+  'pre-nursery1': PRE_NURSERY_SUBJECTS,
+  'pre-nursery2': PRE_NURSERY_SUBJECTS,
   nursery: NURSERY_1_SUBJECTS,
   nursery1: NURSERY_1_SUBJECTS,
   nursery2: NURSERY_2_SUBJECTS,
@@ -483,6 +491,17 @@ export const PRE_NURSERY_CHECKLIST = [
           { id: 'pn-order-2', label: 'can replace materials back to shelves' },
           { id: 'pn-order-3', label: 'can use materials correctly' },
           { id: 'pn-order-4', label: 'follows groups room routines' }
+        ]
+      }
+    ]
+  },
+  {
+    title: 'NATURE STUDIES',
+    sections: [
+      {
+        title: 'Nature Studies',
+        items: [
+          { id: 'pn-nature-1', label: 'Nature Studies' }
         ]
       }
     ]

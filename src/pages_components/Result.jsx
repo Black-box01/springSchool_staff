@@ -2274,7 +2274,7 @@ ${detailedScores}`;
           <table className="table res-table res-pn-table">
             <thead>
               <tr>
-                <th style={{ minWidth: 300 }}>EXERCISES OF PRACTICAL LIFE</th>
+                <th style={{ minWidth: 300 }}>ASSESSMENT AREA</th>
                 {PRE_NURSERY_RATINGS.map((rating) => (
                   <th key={rating.code} style={{ textAlign: "center", minWidth: 120 }}>{rating.label}</th>
                 ))}
@@ -2283,11 +2283,16 @@ ${detailedScores}`;
             <tbody>
               {PRE_NURSERY_CHECKLIST.map((category) => (
                 <React.Fragment key={category.title}>
+                  <tr className="res-pn-category-row">
+                    <td colSpan={1 + PRE_NURSERY_RATINGS.length}><strong>{category.title}</strong></td>
+                  </tr>
                   {category.sections.map((section) => (
                     <React.Fragment key={section.title}>
-                      <tr className="res-pn-section-row">
-                        <td colSpan={1 + PRE_NURSERY_RATINGS.length}><strong>{section.title}</strong></td>
-                      </tr>
+                      {section.title.trim().toLowerCase() !== category.title.trim().toLowerCase() && (
+                        <tr className="res-pn-section-row">
+                          <td colSpan={1 + PRE_NURSERY_RATINGS.length}><strong>{section.title}</strong></td>
+                        </tr>
+                      )}
                       {section.items.map((item) => (
                         <tr key={item.id}>
                           <td className="res-subject-cell" style={item.sub ? { paddingLeft: 28 } : undefined}>
@@ -2924,7 +2929,7 @@ const PreviewResultComponent = ({ studentName, studentClass, term, subjects, sco
       <table className="res-pn-table res-pv-pn-table">
         <thead>
           <tr>
-            <th>EXERCISES OF PRACTICAL LIFE</th>
+            <th>ASSESSMENT AREA</th>
             {PRE_NURSERY_RATINGS.map((rating) => (
               <th key={rating.code} style={{ textAlign: "center" }}>{rating.label}</th>
             ))}
@@ -2933,11 +2938,16 @@ const PreviewResultComponent = ({ studentName, studentClass, term, subjects, sco
         <tbody>
           {PRE_NURSERY_CHECKLIST.map((category) => (
             <React.Fragment key={category.title}>
+              <tr className="res-pn-category-row">
+                <td colSpan={1 + PRE_NURSERY_RATINGS.length}><strong>{category.title}</strong></td>
+              </tr>
               {category.sections.map((section) => (
                 <React.Fragment key={section.title}>
-                  <tr className="res-pn-section-row">
-                    <td colSpan={1 + PRE_NURSERY_RATINGS.length}><strong>{section.title}</strong></td>
-                  </tr>
+                  {section.title.trim().toLowerCase() !== category.title.trim().toLowerCase() && (
+                    <tr className="res-pn-section-row">
+                      <td colSpan={1 + PRE_NURSERY_RATINGS.length}><strong>{section.title}</strong></td>
+                    </tr>
+                  )}
                   {section.items.map((item) => {
                     const rating = scores[item.label]?.rating || "";
                     return (
