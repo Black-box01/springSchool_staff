@@ -327,6 +327,18 @@ const PRE_NURSERY_SUBJECTS = [
   'Nature Studies'
 ];
 
+// Numeric examination subjects recorded for Pre-Nursery alongside the
+// developmental checklist. Each subject is marked out of 100.
+export const PRE_NURSERY_SCORE_SUBJECTS = [
+  'Numeracy',
+  'Literacy',
+  'Practical life',
+  'Nature Studies',
+  'Rhymes',
+  'Creative Arts',
+  'Hand Writing'
+];
+
 const NURSERY_2_SUBJECTS = [
   ...NURSERY_1_SUBJECTS,
   'Digital Technology',
@@ -420,8 +432,8 @@ export function classSubjectKey(className) {
 // ---------------------------------------------------------------------------
 // Pre-Nursery developmental assessment
 // ---------------------------------------------------------------------------
-// Pre-Nursery (PreNursery1 / PreNursery2) does not use numeric subjects. The
-// teacher ticks one developmental level per practical-life skill instead.
+// Pre-Nursery (PreNursery1 / PreNursery2) uses the developmental checklist
+// below plus the 100-mark examination subjects in PRE_NURSERY_SCORE_SUBJECTS.
 export const PRE_NURSERY_RATINGS = [
   { code: 'EM', label: 'Emerging (EM)' },
   { code: 'DAE', label: 'Development as expected (DAE)' },
@@ -494,17 +506,6 @@ export const PRE_NURSERY_CHECKLIST = [
         ]
       }
     ]
-  },
-  {
-    title: 'NATURE STUDIES',
-    sections: [
-      {
-        title: 'Nature Studies',
-        items: [
-          { id: 'pn-nature-1', label: 'Nature Studies' }
-        ]
-      }
-    ]
   }
 ];
 
@@ -524,6 +525,11 @@ export const PRE_NURSERY_ITEMS = PRE_NURSERY_CHECKLIST.flatMap((category) =>
 export function isPreNurseryClass(classNameOrLevel) {
   const key = String(classNameOrLevel || '').toLowerCase().replace(/[^a-z0-9]/g, '');
   return key.includes('prenursery');
+}
+
+export function isPreNurseryScoreSubject(subjectName) {
+  const canonical = normalizeSubjectName(subjectName, 'PreNursery1');
+  return PRE_NURSERY_SCORE_SUBJECTS.includes(canonical);
 }
 
 export function preNurseryRatingLabel(code) {

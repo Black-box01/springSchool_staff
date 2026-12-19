@@ -4,7 +4,7 @@ import { toast } from "react-toastify";
 import Modal from "react-bootstrap/Modal";
 import Spinner from "react-bootstrap/Spinner";
 import { canonicalizeClasses, canonClass } from "../utils/classOptions.js";
-import { getClassLevelGroup, getScoreScheme, normalizeSubjectName, isPreNurseryClass, normalizePreNurseryRating, preNurseryRatingLabel } from "../utils/subjectUtils.js";
+import { getClassLevelGroup, getScoreScheme, normalizeSubjectName, isPreNurseryClass, isPreNurseryScoreSubject, normalizePreNurseryRating, preNurseryRatingLabel } from "../utils/subjectUtils.js";
 import { normCls, normSub, whereClassIn } from "../utils/scope.js";
 import {
   RiEyeLine,
@@ -189,8 +189,21 @@ function ResultCard({ entry, isMidterm, published }) {
       let score;
       let grade;
       if (isPreNursery) {
+        const name = prettySubject(normalizeSubjectName(subject.subjectName, entry.cls));
+        if (isPreNurseryScoreSubject(subject.subjectName)) {
+          const examValue = subject.examination ?? subject.exam ?? subject.cbt;
+          const examBlank = examValue === undefined || examValue === null || String(examValue).trim() === "";
+          const hasScore = !examBlank || num(subject.total) > 0;
+          const subjectScore = examBlank ? num(subject.total) : num(examValue);
+          return {
+            name,
+            score: hasScore ? subjectScore : null,
+            grade: hasScore ? determineGrade(subjectScore, classLevel) : "-",
+            numeric: true,
+          };
+        }
         const code = normalizePreNurseryRating(subject.rating ?? subject.ratingLabel ?? subject.grade ?? subject.remark);
-        return { name: prettySubject(normalizeSubjectName(subject.subjectName, entry.cls)), score: 0, grade: preNurseryRatingLabel(code) || "-" };
+        return { name, score: 0, grade: preNurseryRatingLabel(code) || "-", numeric: false };
       }
       if (isMidterm) {
         score = num(subject.midtermScore !== "" && subject.midtermScore != null ? subject.midtermScore : subject.test);
@@ -213,12 +226,14 @@ function ResultCard({ entry, isMidterm, published }) {
       }
       return { name: prettySubject(normalizeSubjectName(subject.subjectName, entry.cls)), score, grade };
     });
-    const total = view.reduce((sum, subject) => sum + subject.score, 0);
-    return { view, total };
+    const scoreRows = isPreNursery ? view.filter((row) => row.numeric && row.score != null) : view;
+    const total = scoreRows.reduce((sum, subject) => sum + subject.score, 0);
+    const average = scoreRows.length > 0 ? Math.round(total / scoreRows.length) : 0;
+    return { view, total, average, scoreCount: scoreRows.length };
   }, [entry, isMidterm]);
 
-  const average = rows.view.length > 0 ? Math.round(rows.total / rows.view.length) : 0;
-  const averageGrade = rows.view.length > 0
+  const average = rows.average;
+  const averageGrade = rows.scoreCount > 0
     ? (isMidterm
         ? calculateMidtermGrade(average, getClassLevelGroup(entry.cls))
         : determineGrade(average, getClassLevelGroup(entry.cls)))
@@ -245,11 +260,11 @@ function ResultCard({ entry, isMidterm, published }) {
           {rows.view.map((subject, index) => (
             <div key={index} style={styles.row}>
               <span style={styles.subj} title={subject.name}>{subject.name}</span>
-              {isPreNursery ? (
+              {isPreNursery && !subject.numeric ? (
                 <span style={{ minWidth: 30, textAlign: "right", fontWeight: 700 }}>{subject.grade}</span>
               ) : (
                 <>
-                  <span style={{ fontWeight: 600 }}>{isMidterm ? `${subject.score}/20` : `${subject.score}/100`}</span>
+                  <span style={{ fontWeight: 600 }}>{subject.score == null ? "-" : (isMidterm ? `${subject.score}/20` : `${subject.score}/100`)}</span>
                   <span style={{ minWidth: 30, textAlign: "right", fontWeight: 700 }}>{subject.grade}</span>
                 </>
               )}
@@ -261,7 +276,7 @@ function ResultCard({ entry, isMidterm, published }) {
       )}
 
       {entry.scored && (
-        isPreNursery ? (
+        isPreNursery && rows.scoreCount === 0 ? (
           <div style={styles.foot}><span>Developmental Checklist</span></div>
         ) : (
           <div style={styles.foot}>
