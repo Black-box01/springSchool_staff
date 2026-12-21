@@ -6,6 +6,7 @@ import 'react-toastify/dist/ReactToastify.css';
 import { abbreviateSubject, computeSubjectTotal, getGradeRemark, getScoreScheme, getStandardRemarks, normalizeSubjectName, scoreMaxFor, subjectsForClass, PRE_NURSERY_CHECKLIST, PRE_NURSERY_ITEMS, PRE_NURSERY_RATINGS, PRE_NURSERY_SCORE_SUBJECTS, isPreNurseryClass, isPreNurseryScoreSubject, preNurseryRatingLabel, normalizePreNurseryRating } from '../utils/subjectUtils';
 import { useStaff } from "../components/StaffShell.jsx";
 import { normCls, normSub, resultSubjectGuard, whereClassIn } from "../utils/scope.js";
+import { CLASS_OPTIONS, canonClass } from "../utils/classOptions.js";
 import AllResultsReview from './AllResultsReview.jsx';
 import Button from "react-bootstrap/Button";
 import Form from "react-bootstrap/Form";
@@ -127,18 +128,13 @@ const clampScore = (key, value, classNameOrLevel) => {
   return { value, clamped: false };
 };
 
-// Whole-school picker list (legacy no-space spellings). The page renders only
-// the teacher's assigned classes out of it — see scopedClassOptions below.
-const ALL_CLASS_OPTIONS = [
-  ...Array.from({ length: 1 }, (_, i) => `Creche`),
-  ...Array.from({ length: 2 }, (_, i) => `PreNursery${i + 1}`),
-  ...Array.from({ length: 2 }, (_, i) => `Nursery${i + 1}`),
-  ...Array.from({ length: 12 }, (_, i) => `Year${i + 1}`)
-];
+// Canonical school class list (utils/classOptions.js) — same single source of
+// truth as the admin portal, including Nursery 3. The page renders only the
+// teacher's assigned classes out of it — see scopedClassOptions below.
+const ALL_CLASS_OPTIONS = CLASS_OPTIONS;
 
-// Map an assignment label ("Year 5", "Nursery 1"…) to its spelling used by the
-// result/student tables ("Year5", "Nursery1"), or null when the teacher is
-// assigned a class the legacy list does not carry.
+// Map an assignment label ("Year 5", "Nursery 1"…) to its picker spelling, or
+// null when the teacher is assigned a class the list does not carry.
 const legacyClassOption = (label) => {
   const n = normCls(label);
   return ALL_CLASS_OPTIONS.find((x) => normCls(x) === n) || null;
@@ -484,9 +480,17 @@ export default function Result() {
           : whereClassIn(supabase.from("spring_student").select("id, name, class"), "class", scope.allClasses));
         if (error) throw error;
 
-        const sortedStudents = data.map((student) => student.name).sort();
+        // Defensive: keep only pupils whose class is in this teacher's scope
+        // (normCls trims the legacy trailing-space class labels too).
+        const scopedData = scope.isGeneral
+          ? (data || [])
+          : (data || []).filter((student) =>
+              (scope.allClasses || []).some((c) => normCls(c) === normCls(student.class))
+            );
+
+        const sortedStudents = scopedData.map((student) => student.name).sort();
         // Create a mapping that includes both student ID and class
-        const studentIdMapping = data.reduce((acc, student) => {
+        const studentIdMapping = scopedData.reduce((acc, student) => {
           acc[student.name] = {
             id: student.id,
             class: student.class
@@ -651,14 +655,17 @@ export default function Result() {
           if (r?.studentName) resultsByStudent[normName(r.studentName)] = r;
         });
 
-        // Build per-class stats including per-student completeness for the chart panel
+        // Build per-class stats including per-student completeness for the chart panel.
+        // Group by canonical class label so legacy trailing-space rows ("Nursery 3 ")
+        // merge with the canonical class instead of showing the class twice.
         const byClass = {};
         (studentsData || []).forEach((student) => {
-          if (!student?.class) return;
-          if (!byClass[student.class]) {
-            byClass[student.class] = { totalPupils: 0, resultsUploaded: 0, students: [] };
+          const clsName = canonClass(student?.class);
+          if (!clsName) return;
+          if (!byClass[clsName]) {
+            byClass[clsName] = { totalPupils: 0, resultsUploaded: 0, students: [] };
           }
-          const group = byClass[student.class];
+          const group = byClass[clsName];
           group.totalPupils += 1;
 
           const row = resultsByStudent[normName(student.name)];
@@ -666,16 +673,16 @@ export default function Result() {
           // Completeness is measured against the subjects this teacher owns in
           // that class (null = the whole subject list for a form teacher), so a
           // Mathematics teacher is not shown as 1/21 done.
-          const ownedForClass = ownedSubjectsIn(student.class);
+          const ownedForClass = ownedSubjectsIn(clsName);
           // [] means the teacher owns nothing in that class (it is not part of
           // their assignment at all) — keep the full class view rather than
           // showing a misleading 0/1.
           const scoped = ownedForClass && ownedForClass.length ? ownedForClass : null;
           const entries = scoped
-            ? allEntries.filter((e) => ownsSubjectIn(student.class, e.subjectName))
+            ? allEntries.filter((e) => ownsSubjectIn(clsName, e.subjectName))
             : allEntries;
           const subjectCount = Math.max(
-            (scoped || getSubjectListForClass(student.class)).length,
+            (scoped || getSubjectListForClass(clsName)).length,
             entries.length,
             1
           );

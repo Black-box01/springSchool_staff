@@ -231,10 +231,14 @@ export function classVariants(classes) {
 export function whereClassIn(query, column, classes) {
   const variants = classVariants(classes)
     // wildcards/commas in a label would corrupt the .or() filter syntax
-    .map((v) => v.replace(/[%,]/g, ""))
+    .map((v) => v.replace(/[%,*]/g, ""))
     .filter(Boolean);
   if (!variants.length) return query.in(column, []);
-  return query.or(variants.map((v) => `${column}.ilike.${v}`).join(","));
+  // Trailing * tolerates legacy rows whose class label carries trailing
+  // whitespace (e.g. "Nursery 3 " alongside "Nursery 3"). The prefix before
+  // the wildcard is still the exact class label, and pages keep their
+  // defensive normCls() filter on the result.
+  return query.or(variants.map((v) => `${column}.ilike.${v}*`).join(","));
 }
 
 // Is a stored row from the CURRENT academic session? Rows with no session
