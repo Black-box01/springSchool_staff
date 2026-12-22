@@ -303,7 +303,8 @@ export { SUBJECT_ABBREVIATIONS, ABBREVIATION_TO_FULL };
 // ---------------------------------------------------------------------------
 // The school's canonical subject lists. Creche / Nursery 1 use the Nursery 1
 // list; Pre-Nursery adds Nature Studies; Nursery 2 adds Digital Technology and
-// Nature Studies; Nursery 3 adds Abacus; Year 1-6 all share the primary list.
+// Nature Studies; Nursery 3 adds Quantitative Reasoning, Verbal Reasoning and
+// Abacus; Year 1-6 all share the primary list.
 const NURSERY_1_SUBJECTS = [
   'Phonics',
   'Literacy',
@@ -347,6 +348,8 @@ const NURSERY_2_SUBJECTS = [
 
 const NURSERY_3_SUBJECTS = [
   ...NURSERY_2_SUBJECTS,
+  'Quantitative Reasoning',
+  'Verbal Reasoning',
   'Abacus'
 ];
 
